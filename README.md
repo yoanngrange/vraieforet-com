@@ -16,6 +16,7 @@ Le site est statique, léger, sans cookies (Cloudflare Web Analytics, qui n'en d
 - Mettre en avant les témoignages des bénéficiaires  
 - Permettre un contact simple par email ou téléphone  
 - Proposer une navigation claire
+- Proposer un calculateur de haie bocagère (`calculateur-haie.html`)
 
 ---
 
@@ -24,7 +25,10 @@ Le site est statique, léger, sans cookies (Cloudflare Web Analytics, qui n'en d
 - **HTML5** (pages statiques)  
 - **CSS3**  
 - **Bootstrap 5** (CSS uniquement, sans JS)  
-- **Cloudflare Web Analytics** — mesure d'audience sans dépôt de cookie  
+- **Cloudflare Web Analytics** — mesure d'audience sans dépôt de cookie
+- **Calculateur de haie** : JavaScript sans build, Leaflet (CDN), API publiques sans clé
+  (Géoplateforme IGN pour les fonds de carte, le géocodage et l'altimétrie ; SoilGrids/ISRIC pour le sol).
+  Les essences sont dans `js/haie-especes.js`, la logique dans `js/haie.js`.  
 - Hébergement : **GitHub Pages**
 
 ---
