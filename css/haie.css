@@ -564,6 +564,16 @@
   font-size: 0.85rem;
 }
 
+.haie-verify {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 1rem;
+  background: #fff3cd;
+  color: #8a5a00;
+  white-space: nowrap;
+}
+
 .haie-budget td {
   white-space: nowrap;
 }

@@ -1119,14 +1119,15 @@
       { k: "plant", label: "Plants (jeunes plants forestiers 40–90 cm)", qty: counts.total, unit: "plant" }
     ];
     if (state.protection !== "aucune") {
-      lines.push({ k: "manchon", label: state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)", qty: counts.total, unit: "pièce" });
-      lines.push({ k: "tuteur", label: state.protection === "chevreuil" ? "Tuteurs (piquet châtaignier)" : "Tuteurs (bambou)", qty: counts.total, unit: "pièce" });
+      lines.push({ k: "manchon", label: state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)", qty: counts.total, unit: "pièce", verify: true });
+      lines.push({ k: "tuteur", label: state.protection === "chevreuil" ? "Tuteurs (piquet châtaignier)" : "Tuteurs (bambou)", qty: counts.total, unit: "pièce", verify: true });
     }
     lines.push({
       k: "bache",
       label: "Bâche biodégradable amidon (" + (state.rangs === 2 ? "largeur 2 m" : "largeur 1,20 m") + ")",
       qty: Math.ceil(state.length),
-      unit: "ml"
+      unit: "ml",
+      verify: true
     });
 
     var tmin = 0, tmax = 0;
@@ -1134,7 +1135,7 @@
       var pr = p[l.k];
       tmin += pr[0] * l.qty;
       tmax += pr[1] * l.qty;
-      return "<tr><td>" + esc(l.label) + '</td><td class="text-end">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
+      return "<tr><td>" + esc(l.label) + (l.verify ? ' <span class="haie-verify">prix à vérifier</span>' : "") + '</td><td class="text-end">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
         '<td class="text-end"><input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="0" value="' + pr[0].toFixed(2) + '" aria-label="Prix mini">' +
         ' – <input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="1" value="' + pr[1].toFixed(2) + '" aria-label="Prix maxi"> €</td>' +
         '<td class="text-end">' + fmtRange(pr[0] * l.qty, pr[1] * l.qty) + "</td></tr>";
