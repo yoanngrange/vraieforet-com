@@ -832,6 +832,59 @@
   font-size: 0.92rem;
 }
 
+.haie-note {
+  margin: 0.9rem 0 0;
+  padding: 0.55rem 0.8rem;
+  border-left: 4px solid #d4ac0d;
+  background: #fff8e1;
+  border-radius: 0.4rem;
+  font-size: 0.9rem;
+  color: #5c4a00;
+}
+
+/* Vue de face */
+.haie-subtitle {
+  font-family: "Libre Baskerville", Georgia, serif;
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.75rem;
+}
+
+.haie-front {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .haie-front {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
+
+.haie-front-svg svg {
+  width: 100%;
+  height: auto;
+  max-height: 640px;
+  display: block;
+  border-radius: 0.5rem;
+}
+
+.haie-front .fv-tick {
+  font-size: 11px;
+  fill: #6c757d;
+}
+
+.haie-front .fv-meter {
+  font-size: 11px;
+  fill: #f3ece2;
+}
+
+.haie-tag.is-dry {
+  background: #fbf1dc;
+  color: #8a5a00;
+}
+
 .haie-fullplan {
   margin-top: 1rem;
   border-top: 1px solid #eef2ef;
@@ -944,6 +997,7 @@
   .haie-profile,
   .haie-scheme,
   .haie-calendar,
+  .haie-front,
   .haie-facts,
   .haie-table tr {
     break-inside: avoid;

@@ -112,6 +112,8 @@
   var STRATE_RADIUS = { H: 13, M: 9, A: 6 };
 
   var MIN_PER_SPECIES = 10;
+  // Texture utilisée tant que SoilGrids n'a pas répondu (ou s'il ne répond pas)
+  var DEFAULT_TEX = { sand: 33, silt: 34, clay: 33 };
 
   var state = {
     points: [],          // [L.LatLng]
@@ -496,6 +498,7 @@
       if (sel.H.length || sel.M.length || sel.A.length) {
         state.selected = sel;
         state.selectedFor = optionsKey();
+        state.selectedFromHash = true;
       }
     }
 
@@ -604,7 +607,15 @@
         manual: true
       };
     }
-    if (!base) return null;
+    if (!base) {
+      return {
+        sand: DEFAULT_TEX.sand, silt: DEFAULT_TEX.silt, clay: DEFAULT_TEX.clay,
+        ph: null, soc: null, cfvo: null,
+        cls: classifyUSDA(DEFAULT_TEX.sand, DEFAULT_TEX.clay),
+        manual: false,
+        isDefault: true
+      };
+    }
     return {
       sand: base.sand, silt: base.silt, clay: base.clay,
       ph: base.ph, soc: base.soc, cfvo: base.cfvo,
@@ -816,19 +827,17 @@
     var s = effectiveSoil();
     $("#btn-manual-reset").hidden = !state.manualTex;
 
-    if (!s && !state.soilError) {
-      status.className = "haie-status";
-      status.textContent = "Analyse du sol en cours (SoilGrids)…";
+    if (s.isDefault) {
+      var dflt = "En attendant, les espèces sont choisies pour une texture par défaut : " +
+        DEFAULT_TEX.sand + " % de sable, " + DEFAULT_TEX.silt + " % de limon et " + DEFAULT_TEX.clay + " % d’argile (" +
+        s.cls.fr.toLowerCase() + "). Corrigez-la ci-dessous si vous connaissez votre sol.";
+      status.className = state.soilError ? "haie-status is-error" : "haie-status";
+      status.textContent = (state.soilError || "Analyse du sol en cours (SoilGrids)…") + " " + dflt;
       tri.innerHTML = "";
       det.innerHTML = "";
-      return;
-    }
-    if (!s) {
-      status.className = "haie-status is-error";
-      status.textContent = state.soilError + " Indiquez votre texture ci-dessous si vous la connaissez ; en attendant, les espèces sont classées sans tenir compte du sol.";
-      tri.innerHTML = "";
-      det.innerHTML = "";
-      $("#soil-manual").open = true;
+      $("#manual-sand").value = DEFAULT_TEX.sand;
+      $("#manual-silt").value = DEFAULT_TEX.silt;
+      $("#manual-clay").value = DEFAULT_TEX.clay;
       updateManualSum();
       return;
     }
@@ -1124,6 +1133,7 @@
     if (vocs.indexOf("defensive") !== -1 && sp.epine) score += 1.5;
     if (vocs.indexOf("brisevent") !== -1 && (sp.persist || sp.marc)) score += 1;
     if (sp.frais && ctx.wet) score += 0.5;
+    if (sp.sec) score += 0.3; // à adaptation égale, on anticipe des étés plus secs
 
     return { sp: sp, level: level, score: score, matches: matches, reasons: reasons };
   }
@@ -1259,10 +1269,9 @@
   // ------------------------------------------------------------------
   function renderSpecies(plan) {
     var soil = effectiveSoil();
-    var intro = soil
-      ? "Sol " + esc(soil.cls.fr.toLowerCase()) + ", " + { S: "léger", L: "équilibré", A: "lourd" }[soil.cls.g] +
-        (plan.ctx.ph ? ", pH " + (plan.ctx.ph === "neutre" ? "neutre" : plan.ctx.ph) : "") + ". "
-      : "Données de sol non disponibles : le classement ne tient compte que de votre projet. ";
+    var intro = (soil.isDefault ? "Texture par défaut en attendant SoilGrids : sol " : "Sol ") +
+      esc(soil.cls.fr.toLowerCase()) + ", " + { S: "léger", L: "équilibré", A: "lourd" }[soil.cls.g] +
+      (plan.ctx.ph ? ", pH " + (plan.ctx.ph === "neutre" ? "neutre" : plan.ctx.ph) : "") + ". ";
     intro += "<strong>" + nf0.format(plan.counts.total) + " plants à planter</strong> (1 plant par mètre" +
       (state.rangs === 2 ? " et par rang" : "") + "). La commande arrondie est donnée en fin de liste.";
     $("#species-intro").innerHTML = intro;
@@ -1305,6 +1314,7 @@
         if (sp.marc) tags.push('<span class="haie-tag">Marcescente</span>');
         if (sp.epine) tags.push('<span class="haie-tag">Épineuse</span>');
         if (sp.frais) tags.push('<span class="haie-tag">Sol frais</span>');
+        if (sp.sec) tags.push('<span class="haie-tag is-dry">Résiste à la sécheresse</span>');
         var title = r.reasons.length ? r.reasons.join(" ; ") : "Adaptée à votre sol et à vos vocations";
         html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '" style="--c:' + lv.color + '" title="' + esc(lv.label + " : " + title) + '"' + (!isSel && !open ? " hidden" : "") + ">" +
           '<td class="haie-col-check"><input type="checkbox" class="form-check-input" data-species="' + sp.id + '"' +
@@ -1353,6 +1363,7 @@
         if (!cb.checked && i !== -1) list.splice(i, 1);
         state.selected = sel;
         state.selectedFor = optionsKey();
+        state.selectedFromHash = false;
         renderPlan();
       });
     });
@@ -1431,7 +1442,185 @@
         STRATE_LABELS[t] + (t === "H" ? " (arbre, 15–25 m)" : t === "M" ? " (cépée, 6–12 m)" : " (1–5 m)") + "</span>";
     }).join("") + '<span><span class="haie-dot" style="width:16px;height:10px;border-radius:3px;background:#efe9dc"></span>Paillage / bâche</span>';
 
+    renderFrontView(plan);
     if ($("#fullplan").open) renderFullPlan(plan);
+  }
+
+  // ------------------------------------------------------------------
+  // Rendu : vue de face d'un segment de 12 m à l'âge adulte (20-25 ans)
+  // ------------------------------------------------------------------
+  var LEAF_GREENS = ["#4a8a4f", "#5b9a56", "#3f7a47", "#6aa45c", "#4f8f5c", "#79ad62", "#568c3f"];
+  var DEFAULT_ADULT = { H: [15, 9], M: [8, 5], A: [3.5, 2.5] };
+  var DEFAULT_FORM = { H: "rond", M: "cepee", A: "buisson" };
+
+  function hashStr(str) {
+    var h = 0;
+    for (var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function rng(seed) {
+    return function () {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+
+  function shade(hex, f) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    function c(v) { return Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f)); }
+    return "#" + ((1 << 24) | (c(r) << 16) | (c(g) << 8) | c(b)).toString(16).slice(1);
+  }
+
+  function crownColor(sp) {
+    if (sp.argent) return "#93a98c";
+    if (sp.persist && sp.forme === "conique") return "#2f523a";
+    if (sp.persist) return "#36663f";
+    return LEAF_GREENS[hashStr(sp.id) % LEAF_GREENS.length];
+  }
+
+  function adultSize(sp) { return sp.adulte || DEFAULT_ADULT[sp.strate]; }
+
+  function f2(v) { return v.toFixed(2); }
+
+  // Houppier « nuageux » : une ellipse et des lobes autour, avec un éclairage en haut à gauche
+  function cloudCrown(cx, cy, rx, ry, col, r) {
+    var out = ['<ellipse cx="' + f2(cx) + '" cy="' + f2(cy) + '" rx="' + f2(rx) + '" ry="' + f2(ry) + '" fill="' + col + '"/>'];
+    var n = 8;
+    for (var i = 0; i < n; i++) {
+      var t = i / n * Math.PI * 2 + r() * 0.5;
+      var rr = Math.min(rx, ry) * (0.38 + r() * 0.16);
+      out.push('<circle cx="' + f2(cx + Math.cos(t) * rx * 0.72) + '" cy="' + f2(cy + Math.sin(t) * ry * 0.72) + '" r="' + f2(rr) + '" fill="' + col + '"/>');
+    }
+    var light = shade(col, 0.22);
+    for (var j = 0; j < 3; j++) {
+      out.push('<circle cx="' + f2(cx - rx * (0.15 + r() * 0.3)) + '" cy="' + f2(cy + ry * (0.15 + r() * 0.35)) + '" r="' +
+        f2(Math.min(rx, ry) * (0.25 + r() * 0.12)) + '" fill="' + light + '" opacity="0.55"/>');
+    }
+    var dark = shade(col, -0.25);
+    out.push('<ellipse cx="' + f2(cx + rx * 0.2) + '" cy="' + f2(cy - ry * 0.45) + '" rx="' + f2(rx * 0.6) + '" ry="' + f2(ry * 0.3) + '" fill="' + dark + '" opacity="0.25"/>');
+    return out.join("");
+  }
+
+  // Coordonnées en mètres, axe vertical vers le haut (le groupe parent retourne l'axe)
+  function drawPlant(sp, x) {
+    var a = adultSize(sp), h = a[0], w = a[1];
+    var forme = sp.forme || DEFAULT_FORM[sp.strate];
+    var r = rng(hashStr(sp.id) + Math.round(x * 100));
+    var col = crownColor(sp), trunk = "#6d5240";
+    var tw = clamp(h * 0.03, 0.18, 0.6);
+    var out = [];
+    var title = "<title>" + esc(sp.nom + " · ≈ " + nf1.format(h) + " m de haut, " + nf1.format(w) + " m de large") + "</title>";
+
+    if (forme === "buisson") {
+      out.push(cloudCrown(x, h * 0.5, w / 2, h * 0.5, col, r));
+    } else if (forme === "conique") {
+      var cb = h * 0.08;
+      out.push('<rect x="' + f2(x - tw / 2) + '" y="0" width="' + f2(tw) + '" height="' + f2(cb + 0.5) + '" fill="' + trunk + '"/>');
+      var pts = [];
+      var steps = 6;
+      for (var i = 0; i <= steps; i++) {
+        var yy = cb + (h - cb) * i / steps, half = (w / 2) * (1 - i / steps);
+        pts.push([x - half - (i % 2 ? 0 : w * 0.06), yy]);
+      }
+      var right = pts.map(function (p2) { return [2 * x - p2[0], p2[1]]; }).reverse();
+      var poly = pts.concat(right).map(function (p2) { return f2(p2[0]) + "," + f2(p2[1]); }).join(" ");
+      out.push('<polygon points="' + poly + '" fill="' + col + '"/>');
+      out.push('<polygon points="' + f2(x) + "," + f2(h) + " " + f2(x - w * 0.18) + "," + f2(h * 0.45) + " " + f2(x) + "," + f2(h * 0.3) + '" fill="' + shade(col, 0.2) + '" opacity="0.5"/>');
+    } else {
+      var base = forme === "colonne" ? 0.15 : forme === "ovale" ? 0.3 : forme === "cepee" ? 0.3 : 0.38;
+      var cbase = h * base;
+      var rx = forme === "colonne" ? w * 0.38 : forme === "ovale" ? w * 0.45 : w / 2;
+      var ry = (h - cbase) / 2;
+      if (forme === "cepee") {
+        [-0.35, 0, 0.35].forEach(function (dx, k) {
+          var top = cbase + ry * 0.4;
+          out.push('<path d="M' + f2(x + dx * 0.4) + ",0 L" + f2(x + dx * w * 0.35) + "," + f2(top) + '" stroke="' + trunk + '" stroke-width="' + f2(tw * (k === 1 ? 0.8 : 0.6)) + '" stroke-linecap="round" fill="none"/>');
+        });
+      } else {
+        out.push('<path d="M' + f2(x - tw * 0.7) + ",0 L" + f2(x - tw * 0.4) + "," + f2(cbase + ry * 0.5) + " L" + f2(x + tw * 0.4) + "," + f2(cbase + ry * 0.5) + " L" + f2(x + tw * 0.7) + ',0 Z" fill="' + trunk + '"/>');
+      }
+      out.push(cloudCrown(x, cbase + ry, rx, ry, col, r));
+    }
+    return '<g class="plant">' + title + out.join("") + "</g>";
+  }
+
+  function renderFrontView(plan) {
+    var seg = plan.pattern.module;
+    var shown = plan.positions.filter(function (p) { return p.x < seg - 1e-9 && p.sp; });
+    if (!shown.length) { $("#front-view").innerHTML = ""; return; }
+
+    var maxH = Math.max.apply(null, shown.map(function (p) { return adultSize(p.sp)[0]; }));
+    var top = Math.max(6, Math.ceil(maxH + 1));
+    var k = 34, xMin = -2.6, xMax = 14.6, below = 1.4;
+    var W = (xMax - xMin) * k, H = (top + below) * k;
+    var gx = -xMin * k, gy = top * k;
+    var X = function (m) { return gx + m * k; };
+    var Y = function (m) { return gy - m * k; };
+
+    var svg = ['<svg viewBox="0 0 ' + f2(W) + " " + f2(H) + '" role="img" aria-label="Vue de face de la haie à 20–25 ans, sur ' + seg + ' mètres">'];
+    svg.push('<defs><linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e8f1f6"/><stop offset="1" stop-color="#f7faf8"/></linearGradient>' +
+      '<clipPath id="segclip"><rect x="' + f2(X(-0.7)) + '" y="0" width="' + f2((seg + 0.4) * k) + '" height="' + f2(gy) + '"/></clipPath></defs>');
+    svg.push('<rect x="0" y="0" width="' + f2(W) + '" height="' + f2(gy) + '" fill="url(#sky)"/>');
+
+    // Repères de hauteur
+    for (var z = 5; z < top; z += 5) {
+      svg.push('<line x1="' + f2(X(-0.9)) + '" x2="' + f2(X(xMax - 0.2)) + '" y1="' + f2(Y(z)) + '" y2="' + f2(Y(z)) + '" stroke="#c9d6cd" stroke-dasharray="4 5"/>');
+      svg.push('<text class="fv-tick" x="' + f2(X(-1.0)) + '" y="' + f2(Y(z) + 4) + '" text-anchor="end">' + z + " m</text>");
+    }
+
+    // Plants : second rang (plus clair) derrière, puis premier rang ; les grands d'abord
+    var order = { H: 0, M: 1, A: 2 };
+    var rows = plan.pattern.rows.length > 1 ? [1, 0] : [0];
+    svg.push('<g clip-path="url(#segclip)"><g transform="translate(' + f2(gx) + "," + f2(gy) + ") scale(" + k + "," + (-k) + ')">');
+    rows.forEach(function (ri) {
+      var items = shown.filter(function (p) { return p.row === ri; })
+        .sort(function (a, b) { return order[a.strate] - order[b.strate] || a.x - b.x; });
+      svg.push('<g' + (ri === 1 ? ' opacity="0.6"' : "") + ">");
+      items.forEach(function (p) { svg.push(drawPlant(p.sp, p.x)); });
+      svg.push("</g>");
+    });
+    svg.push("</g></g>");
+
+    // Sol
+    svg.push('<rect x="0" y="' + f2(gy) + '" width="' + f2(W) + '" height="' + f2(below * k) + '" fill="#8a6a4f"/>');
+    svg.push('<rect x="0" y="' + f2(gy - 3) + '" width="' + f2(W) + '" height="6" fill="#6f9a52"/>');
+    // Règle du segment
+    for (var m = 0; m <= seg; m += 2) {
+      svg.push('<text class="fv-meter" x="' + f2(X(m)) + '" y="' + f2(gy + 22) + '" text-anchor="middle">' + m + " m</text>");
+    }
+
+    // Silhouette humaine pour l'échelle
+    var hx = 13.4;
+    svg.push('<g fill="#4b5563">' +
+      '<circle cx="' + f2(X(hx)) + '" cy="' + f2(Y(1.62)) + '" r="' + f2(0.13 * k) + '"/>' +
+      '<rect x="' + f2(X(hx - 0.2)) + '" y="' + f2(Y(1.45)) + '" width="' + f2(0.4 * k) + '" height="' + f2(0.62 * k) + '" rx="' + f2(0.1 * k) + '"/>' +
+      '<rect x="' + f2(X(hx - 0.17)) + '" y="' + f2(Y(0.85)) + '" width="' + f2(0.14 * k) + '" height="' + f2(0.85 * k) + '"/>' +
+      '<rect x="' + f2(X(hx + 0.03)) + '" y="' + f2(Y(0.85)) + '" width="' + f2(0.14 * k) + '" height="' + f2(0.85 * k) + '"/>' +
+      "</g>");
+    svg.push('<text class="fv-tick" x="' + f2(X(hx)) + '" y="' + f2(Y(1.85)) + '" text-anchor="middle">1,75 m</text>');
+    svg.push("</svg>");
+
+    // Liste des espèces du segment avec leur gabarit adulte
+    var seen = {}, list = [];
+    shown.forEach(function (p) { if (!seen[p.sp.id]) { seen[p.sp.id] = true; list.push(p.sp); } });
+    list.sort(function (a, b) { return adultSize(b)[0] - adultSize(a)[0]; });
+    var rowsHtml = list.map(function (sp) {
+      var a = adultSize(sp);
+      return '<tr><td><span class="haie-dot" style="width:10px;height:10px;background:' + crownColor(sp) + '"></span> ' + esc(sp.nom) + "</td>" +
+        '<td class="text-end">' + nf1.format(a[0]) + " m</td>" +
+        '<td class="text-end">' + nf1.format(a[1]) + " m</td></tr>";
+    }).join("");
+
+    $("#front-view").innerHTML =
+      '<div class="haie-front-svg">' + svg.join("") + "</div>" +
+      '<div class="haie-front-side">' +
+        '<table class="table table-sm haie-table mb-2"><thead><tr><th>Espèce</th><th class="text-end">Hauteur</th><th class="text-end">Largeur</th></tr></thead><tbody>' +
+        rowsHtml + "</tbody></table>" +
+        '<p class="small text-muted mb-0">Illustration indicative des ' + seg + " premiers mètres, vers 20–25 ans, en port libre (sans taille, recépage ni plessage)." +
+        (plan.pattern.rows.length > 1 ? " Le second rang apparaît en plus clair, derrière le premier." : "") +
+        " Les hauteurs varient beaucoup selon le sol, l’exposition et l’entretien&nbsp;: une haie taillée reste bien plus basse.</p>" +
+      "</div>";
   }
 
   function renderFullPlan(plan) {
@@ -1618,6 +1807,9 @@
     var key = state.dataKey;
     state.soilPromise.then(function () {
       if (key !== state.dataKey || step !== 5) return;
+      // Les données SoilGrids remplacent la texture par défaut : on repart de la sélection recommandée,
+      // sauf si l'utilisateur a saisi sa texture ou ouvert un lien de projet avec ses espèces.
+      if (state.soil && !state.manualTex && !state.selectedFromHash) state.selected = null;
       renderSoil();
       renderPlan();
     });
