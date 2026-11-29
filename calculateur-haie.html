@@ -306,8 +306,9 @@
               <h3 class="haie-card-title">Sélection d’espèces</h3>
               <p class="small mb-2" id="species-intro"></p>
               <p class="small text-muted mb-2">
-                Toutes les espèces de haie bocagère sont listées, de la plus adaptée à votre sol et à votre projet (vert)
-                à la moins adaptée (rouge). Cochez ou décochez pour remplacer une espèce par une autre&nbsp;:
+                Pour chaque strate, les espèces retenues sont affichées en premier. Dépliez « Voir les autres espèces
+                possibles » pour consulter toutes les espèces de haie bocagère, de la plus adaptée à votre sol et à votre
+                projet (vert) à la moins adaptée (rouge). Cochez ou décochez pour remplacer une espèce par une autre&nbsp;:
                 les quantités et le schéma d’implantation se recalculent.
               </p>
               <div class="haie-adapt-legend" id="adapt-legend"></div>
@@ -317,13 +318,12 @@
                     <tr>
                       <th class="haie-col-check"><span class="visually-hidden">Choisie</span></th>
                       <th>Espèce</th>
-                      <th>Adaptation</th>
-                      <th class="text-end">À planter</th>
-                      <th class="text-end">À commander</th>
+                      <th class="text-end">Plants</th>
                       <th>Caractéristiques</th>
                     </tr>
                   </thead>
                   <tbody id="species-body"></tbody>
+                  <tfoot id="species-foot"></tfoot>
                 </table>
               </div>
             </article>

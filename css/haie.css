@@ -679,11 +679,21 @@
   gap: 0.35rem;
 }
 
-.haie-adapt-dot {
+.haie-adapt-bar {
   display: inline-block;
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
+  width: 4px;
+  height: 0.95rem;
+  border-radius: 2px;
+}
+
+.haie-adapt-title {
+  font-weight: 600;
+}
+
+/* Bordure gauche de chaque ligne = niveau d'adaptation */
+.haie-species tbody tr.is-selected > td:first-child,
+.haie-species tbody tr.is-unselected > td:first-child {
+  box-shadow: inset 5px 0 0 var(--c);
 }
 
 .haie-adapt {
@@ -699,9 +709,9 @@
 }
 
 .haie-adapt-why {
-  max-width: 13rem;
   line-height: 1.25;
-  margin-top: 0.2rem;
+  margin-top: 0.15rem;
+  font-weight: 600;
 }
 
 .haie-species .haie-col-check {
@@ -766,6 +776,44 @@
   border-radius: 1rem;
   padding: 0.05rem 0.5rem;
   margin-left: 0.5rem;
+}
+
+.haie-species tr.haie-more td {
+  background: #fff;
+  padding: 0.4rem 0.5rem;
+}
+
+.haie-species tfoot tr.haie-total th {
+  font-size: 1rem;
+  border-top: 2px solid #1f6b3b;
+}
+
+.haie-species tfoot tr.haie-order td {
+  font-size: 0.9rem;
+  border-bottom: 0;
+}
+
+.haie-order-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
+.haie-more-btn {
+  border: 0;
+  background: none;
+  padding: 0.2rem 0;
+  color: #1f6b3b;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.haie-more-btn:hover {
+  text-decoration: underline;
 }
 
 .haie-warn {
@@ -876,6 +924,7 @@
   .haie-copy-note,
   .haie-adapt-legend + .table-responsive .haie-col-check,
   .haie-species .haie-col-check,
+  .haie-species tr.haie-more,
   .haie-species tr.is-unselected {
     display: none !important;
   }
