@@ -651,6 +651,168 @@
   color: #6c757d;
 }
 
+/* Lien du projet */
+.haie-copy-note {
+  font-size: 0.85rem;
+  color: #6c757d;
+  margin: -0.5rem 0 1.25rem;
+}
+
+#btn-copy.is-copied {
+  background-color: #15502b;
+  border-color: #15502b;
+}
+
+/* Sélection d'espèces */
+.haie-adapt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.75rem;
+  color: #4b5b4e;
+}
+
+.haie-adapt-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.haie-adapt-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+}
+
+.haie-adapt {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.12rem 0.55rem;
+  border-radius: 1rem;
+  color: #fff;
+  background: var(--c);
+  white-space: nowrap;
+  cursor: help;
+}
+
+.haie-adapt-why {
+  max-width: 13rem;
+  line-height: 1.25;
+  margin-top: 0.2rem;
+}
+
+.haie-species .haie-col-check {
+  width: 2rem;
+  text-align: center;
+}
+
+.haie-species .form-check-input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.haie-species .form-check-input:checked {
+  background-color: #1f6b3b;
+  border-color: #1f6b3b;
+}
+
+.haie-species .form-check-input:disabled {
+  cursor: not-allowed;
+}
+
+.haie-species tr.is-selected td {
+  background: #f3f9f4;
+}
+
+.haie-species tr.is-unselected td {
+  color: #6c757d;
+}
+
+.haie-species tr.is-unselected strong {
+  font-weight: 600;
+  color: #4b5b4e;
+}
+
+.haie-species tr.haie-group th {
+  background: #fff;
+  font-family: "Libre Baskerville", Georgia, serif;
+  font-size: 1rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #1e2a1f;
+  padding-top: 1.25rem;
+  border-bottom: 2px solid #1f6b3b;
+}
+
+.haie-group-meta {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #6c757d;
+  margin-left: 0.5rem;
+}
+
+.haie-group-warn {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #8a5a00;
+  background: #fff3cd;
+  border-radius: 1rem;
+  padding: 0.05rem 0.5rem;
+  margin-left: 0.5rem;
+}
+
+.haie-warn {
+  color: #8a5a00;
+}
+
+/* Schéma : noms d'espèces */
+.haie-scheme .species-label {
+  font-size: 11px;
+  fill: #1e2a1f;
+}
+
+.haie-scheme-list {
+  margin-bottom: 0.6rem;
+  padding-left: 1.2rem;
+  font-size: 0.92rem;
+}
+
+.haie-fullplan {
+  margin-top: 1rem;
+  border-top: 1px solid #eef2ef;
+  padding-top: 0.6rem;
+}
+
+.haie-fullplan summary {
+  cursor: pointer;
+  color: #1f6b3b;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.haie-fullplan-table {
+  max-height: 420px;
+  overflow-y: auto;
+  margin-top: 0.75rem;
+}
+
+/* Budget : notes */
+.haie-budget-notes ul {
+  padding-left: 1.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.haie-budget-notes li {
+  margin-bottom: 0.2rem;
+}
+
 /* Impression */
 @media print {
   .navbar,
@@ -663,6 +825,14 @@
     display: none !important;
   }
 
+  @page {
+    margin: 12mm;
+  }
+
+  html {
+    font-size: 12px;
+  }
+
   .haie-main {
     padding-top: 0;
   }
@@ -671,9 +841,72 @@
     background: #fff;
   }
 
+  .haie-main > .container {
+    max-width: none !important;
+    width: 100%;
+    padding: 0;
+  }
+
+  .haie-result .row {
+    --bs-gutter-y: 0.8rem;
+  }
+
+  .haie-result .col-lg-7 {
+    flex: 0 0 56%;
+    max-width: 56%;
+  }
+
+  .haie-result .col-lg-5 {
+    flex: 0 0 44%;
+    max-width: 44%;
+  }
+
+  .table-responsive {
+    overflow: visible !important;
+  }
+
+  .haie-table {
+    font-size: 0.85rem;
+  }
+
   .haie-card {
-    break-inside: avoid;
+    padding: 0.9rem;
+  }
+
+  .haie-copy-note,
+  .haie-adapt-legend + .table-responsive .haie-col-check,
+  .haie-species .haie-col-check,
+  .haie-species tr.is-unselected {
+    display: none !important;
+  }
+
+  /* Pas de saut de page forcé par bloc : seuls les petits éléments restent d'un seul tenant */
+  .haie-card {
+    height: auto;
     border-color: #ccc;
+  }
+
+  .haie-result .row > [class*="col-"] {
+    break-inside: auto;
+  }
+
+  .haie-card-title,
+  .haie-triangle,
+  .haie-profile,
+  .haie-scheme,
+  .haie-calendar,
+  .haie-facts,
+  .haie-table tr {
+    break-inside: avoid;
+  }
+
+  .haie-card-title {
+    break-after: avoid;
+  }
+
+  .haie-fullplan-table {
+    max-height: none;
+    overflow: visible;
   }
 
   .haie-budget input {

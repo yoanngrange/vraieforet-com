@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Calculateur de haie bocagère - Vraie Forêt</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Tracez votre haie sur la carte : Vraie Forêt estime votre sol, le profil altimétrique, une sélection d'essences locales, un schéma d'implantation, un budget indicatif et le calendrier des travaux.">
+  <meta name="description" content="Tracez votre haie sur la carte : Vraie Forêt estime votre sol, le profil altimétrique, une sélection d'espèces locales, un schéma d'implantation, un budget indicatif et le calendrier des travaux.">
   <meta name="author" content="Vraie Forêt">
 
   <link rel="apple-touch-icon" href="/img/favicons/apple-touch-icon.png" sizes="180x180">
@@ -62,7 +62,7 @@
         <h1 class="section-title haie-title">Calculateur de haie bocagère</h1>
         <p class="section-intro mb-0">
           Tracez votre future haie sur la carte. Nous estimons votre sol, le relief,
-          une sélection d’essences locales, un schéma d’implantation, un budget indicatif
+          une sélection d’espèces locales, un schéma d’implantation, un budget indicatif
           et le calendrier des travaux.
         </p>
       </header>
@@ -239,9 +239,13 @@
           <div class="haie-result-actions">
             <button type="button" class="btn btn-outline-secondary" data-prev>← Modifier</button>
             <button type="button" class="btn btn-outline-success" id="btn-print">Imprimer / PDF</button>
-            <a class="btn btn-success" id="btn-mail" href="mailto:vraie.foret@gmail.com">Nous envoyer ce projet</a>
+            <button type="button" class="btn btn-success" id="btn-copy">Copier le lien du projet</button>
           </div>
         </div>
+        <p class="haie-copy-note" id="copy-note">
+          Ce lien rouvre votre projet tel quel (tracé, options, espèces choisies). Vous pouvez le garder ou nous
+          l’envoyer à <a href="mailto:vraie.foret@gmail.com">vraie.foret@gmail.com</a>.
+        </p>
 
         <div class="row g-4">
           <!-- Carte -->
@@ -262,22 +266,26 @@
               <div id="soil-details"></div>
               <details class="haie-soil-manual" id="soil-manual">
                 <summary>Corriger la texture du sol</summary>
-                <p class="small mb-2">Si vous connaissez votre sol (analyse, test du boudin…), indiquez-le ici&nbsp;: les essences proposées seront recalculées.</p>
+                <p class="small mb-2">Si vous connaissez votre sol (analyse, test du bocal…), indiquez-le ici&nbsp;: les espèces proposées seront recalculées.</p>
                 <div class="row g-2 align-items-end">
                   <div class="col-4">
                     <label class="form-label small mb-0" for="manual-sand">Sable %</label>
                     <input type="number" min="0" max="100" class="form-control form-control-sm" id="manual-sand">
                   </div>
                   <div class="col-4">
+                    <label class="form-label small mb-0" for="manual-silt">Limon %</label>
+                    <input type="number" min="0" max="100" class="form-control form-control-sm" id="manual-silt">
+                  </div>
+                  <div class="col-4">
                     <label class="form-label small mb-0" for="manual-clay">Argile %</label>
                     <input type="number" min="0" max="100" class="form-control form-control-sm" id="manual-clay">
                   </div>
-                  <div class="col-4">
-                    <label class="form-label small mb-0" for="manual-ph">pH</label>
-                    <input type="number" min="3" max="10" step="0.1" class="form-control form-control-sm" id="manual-ph">
-                  </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-success mt-2" id="btn-manual-soil">Appliquer</button>
+                <p class="small mt-1 mb-0" id="manual-sum"></p>
+                <div class="d-flex gap-2 mt-2">
+                  <button type="button" class="btn btn-sm btn-success" id="btn-manual-soil">Appliquer</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-manual-reset" hidden>Revenir aux données SoilGrids</button>
+                </div>
               </details>
             </article>
           </div>
@@ -292,29 +300,46 @@
             </article>
           </div>
 
-          <!-- Schéma -->
-          <div class="col-12">
-            <article class="haie-card">
-              <h3 class="haie-card-title">Schéma d’implantation</h3>
-              <p id="scheme-text" class="mb-3"></p>
-              <div id="scheme-svg" class="haie-scheme"></div>
-              <div class="haie-legend" id="scheme-legend"></div>
-            </article>
-          </div>
-
           <!-- Espèces -->
           <div class="col-12">
             <article class="haie-card">
-              <h3 class="haie-card-title">Sélection d’essences</h3>
-              <p class="small text-muted" id="species-intro"></p>
+              <h3 class="haie-card-title">Sélection d’espèces</h3>
+              <p class="small mb-2" id="species-intro"></p>
+              <p class="small text-muted mb-2">
+                Toutes les espèces de haie bocagère sont listées, de la plus adaptée à votre sol et à votre projet (vert)
+                à la moins adaptée (rouge). Cochez ou décochez pour remplacer une espèce par une autre&nbsp;:
+                les quantités et le schéma d’implantation se recalculent.
+              </p>
+              <div class="haie-adapt-legend" id="adapt-legend"></div>
               <div class="table-responsive">
-                <table class="table haie-table align-middle mb-0">
+                <table class="table haie-table haie-species align-middle mb-0">
                   <thead>
-                    <tr><th>Essence</th><th>Strate</th><th class="text-end">Plants</th><th>Atouts</th></tr>
+                    <tr>
+                      <th class="haie-col-check"><span class="visually-hidden">Choisie</span></th>
+                      <th>Espèce</th>
+                      <th>Adaptation</th>
+                      <th class="text-end">À planter</th>
+                      <th class="text-end">À commander</th>
+                      <th>Caractéristiques</th>
+                    </tr>
                   </thead>
                   <tbody id="species-body"></tbody>
                 </table>
               </div>
+            </article>
+          </div>
+
+          <!-- Schéma -->
+          <div class="col-12">
+            <article class="haie-card">
+              <h3 class="haie-card-title">Schéma d’implantation</h3>
+              <div id="scheme-text" class="mb-3"></div>
+              <div id="scheme-svg" class="haie-scheme"></div>
+              <div class="haie-legend" id="scheme-legend"></div>
+              <details class="haie-fullplan" id="fullplan">
+                <summary>Plan de plantation complet, mètre par mètre</summary>
+                <div id="fullplan-body"></div>
+              </details>
             </article>
           </div>
 
@@ -334,7 +359,16 @@
                 </tfoot>
               </table>
               </div>
-              <p class="small text-muted mb-0">Hors main-d’œuvre, préparation du sol et livraison. Des aides à la plantation de haies existent (Région, Département, programme Plantons des haies)&nbsp;: renseignez-vous avant d’acheter.</p>
+              <div class="haie-budget-notes small">
+                <p class="mb-1"><strong>À prévoir en plus&nbsp;:</strong></p>
+                <ul>
+                  <li><strong>La préparation du sol</strong>&nbsp;: motoculteur, charrue, sous-soleuse… selon la surface et le tassement du sol.</li>
+                  <li><strong>Un amendement organique</strong> au moment de la préparation du sol&nbsp;: fumier, terreau, compost ou autre matière organique.</li>
+                  <li><strong>Le paillage</strong>&nbsp;: la bâche peut être remplacée par d’autres paillages. Par ordre de préférence&nbsp;: broyat de bois, toisons de mouton, paille, foin, sable, graviers.</li>
+                  <li>La main-d’œuvre et la livraison.</li>
+                </ul>
+                <p class="text-muted mb-0">Des aides à la plantation de haies existent (Région, Département, programme Plantons des haies)&nbsp;: renseignez-vous avant d’acheter.</p>
+              </div>
             </article>
           </div>
 
@@ -350,7 +384,7 @@
         <p class="haie-disclaimer">
           Estimation automatique et indicative. Les données de sol proviennent de SoilGrids (ISRIC, maille de 250&nbsp;m)
           et peuvent différer de votre parcelle&nbsp;; le relief provient du RGE ALTI® de l’IGN (Géoplateforme).
-          Une visite de terrain reste la meilleure façon de choisir les essences.
+          Une visite de terrain reste la meilleure façon de choisir les espèces.
         </p>
       </section>
 

@@ -6,11 +6,19 @@
  *   - Fonds de carte, géocodage et altimétrie : Géoplateforme IGN (data.geopf.fr)
  *   - Texture et pH du sol : SoilGrids v2 (ISRIC, rest.isric.org)
  * L'état du projet est conservé dans l'URL (#...) pour pouvoir partager ou rouvrir un résultat.
+ *
+ * Chaîne de calcul du résultat :
+ *   motif de plantation (strates) → nombre de plants par strate (1 plant/ml/rang)
+ *   → classement de toutes les espèces selon le sol et le projet → espèces retenues
+ *   → plants à planter par espèce → plants à commander (marge, multiple de 10, 10 mini/espèce)
+ *   → placement de chaque espèce sur la haie (schéma + plan complet) → budget
  */
 (function () {
   "use strict";
 
   var ESPECES = window.HAIE_ESPECES || [];
+  var BY_ID = {};
+  ESPECES.forEach(function (sp) { BY_ID[sp.id] = sp; });
 
   // ------------------------------------------------------------------
   // Utilitaires
@@ -44,6 +52,13 @@
 
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
+  function sum(arr) { return arr.reduce(function (a, b) { return a + b; }, 0); }
+
+  function joinFr(arr) {
+    if (arr.length <= 1) return arr.join("");
+    return arr.slice(0, -1).join(", ") + " et " + arr[arr.length - 1];
+  }
+
   function fetchJson(url, timeoutMs) {
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 30000) : null;
@@ -58,6 +73,20 @@
   }
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  // Répartit `total` selon des poids, en entiers (méthode des plus forts restes)
+  function apportion(total, weights) {
+    var ws = sum(weights);
+    if (!ws) return weights.map(function () { return 0; });
+    var raw = weights.map(function (w) { return w / ws * total; });
+    var out = raw.map(Math.floor);
+    var left = total - sum(out);
+    raw.map(function (r, i) { return { i: i, f: r - Math.floor(r) }; })
+      .sort(function (a, b) { return b.f - a.f || a.i - b.i; })
+      .slice(0, left)
+      .forEach(function (o) { out[o.i]++; });
+    return out;
+  }
 
   // ------------------------------------------------------------------
   // État
@@ -75,10 +104,14 @@
     lapin: "Protection lapins / lièvres",
     chevreuil: "Protection chevreuils"
   };
+  var STRATES = ["H", "M", "A"];
   var STRATE_LABELS = { H: "Haut-jet", M: "Moyen-jet", A: "Arbuste" };
   var STRATE_PLURAL = { H: "hauts-jets", M: "moyens-jets", A: "arbustes" };
+  var STRATE_TITLES = { H: "Hauts-jets", M: "Moyens-jets", A: "Arbustes" };
   var STRATE_COLORS = { H: "#1f6b3b", M: "#69a77b", A: "#c9a24f" };
   var STRATE_RADIUS = { H: 13, M: 9, A: 6 };
+
+  var MIN_PER_SPECIES = 10;
 
   var state = {
     points: [],          // [L.LatLng]
@@ -87,17 +120,21 @@
     rangs: 1,
     vocations: [],
     protection: "aucune",
-    soil: null,          // { sand, silt, clay, ph, soc, cfvo, cls, manual }
+    soil: null,          // données SoilGrids { sand, silt, clay, ph, soc, cfvo }
     soilError: null,
-    profile: null,       // { samples: [{d, z, lat, lng}], ... }
+    manualTex: null,     // texture saisie { sand, silt, clay }
+    profile: null,
     profileError: null,
     dataKey: null,
     soilPromise: null,
     profilePromise: null,
+    selected: null,      // null = sélection automatique ; sinon { H: [ids], M: [ids], A: [ids] }
+    selectedFor: null,   // options (rangs + vocations) pour lesquelles la sélection a été faite
     prices: null
   };
 
   var step = 1;
+  var lastPlan = null;
 
   // ------------------------------------------------------------------
   // Fonds de carte IGN
@@ -172,7 +209,7 @@
 
     drawMap.on("mouseout", function () {
       guideLine.setLatLngs([]);
-      $("#length-hint").textContent = "";
+      if (!state.finished) $("#length-hint").textContent = "";
     });
 
     $("#btn-undo").addEventListener("click", function () {
@@ -324,6 +361,10 @@
     state.protection = p ? p.value : "aucune";
   }
 
+  function optionsKey() {
+    return state.rangs + "|" + state.vocations.join(",");
+  }
+
   function initNav() {
     $("#next-1").addEventListener("click", function () {
       startDataFetch();
@@ -354,7 +395,6 @@
     $("#btn-compute").addEventListener("click", function () {
       readOptions();
       if (!state.vocations.length) { showStep(3); $("#vocation-error").hidden = false; return; }
-      updateHash();
       showStep(5);
     });
 
@@ -366,6 +406,39 @@
     });
 
     $("#btn-print").addEventListener("click", function () { window.print(); });
+    $("#btn-copy").addEventListener("click", copyLink);
+  }
+
+  function copyLink() {
+    updateHash();
+    var url = location.href;
+    var btn = $("#btn-copy");
+    function done() {
+      btn.textContent = "Lien copié ✓";
+      btn.classList.add("is-copied");
+      setTimeout(function () {
+        btn.textContent = "Copier le lien du projet";
+        btn.classList.remove("is-copied");
+      }, 2500);
+    }
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = url;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      if (ok) done(); else window.prompt("Copiez ce lien :", url);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url).then(done, fallback);
+    } else {
+      fallback();
+    }
   }
 
   // ------------------------------------------------------------------
@@ -377,6 +450,10 @@
     var parts = ["p=" + p, "r=" + state.rangs];
     if (state.vocations.length) parts.push("v=" + state.vocations.join(","));
     parts.push("g=" + state.protection);
+    if (state.manualTex) parts.push("t=" + [state.manualTex.sand, state.manualTex.silt, state.manualTex.clay].map(Math.round).join(","));
+    if (state.selected) {
+      parts.push("s=" + STRATES.reduce(function (acc, s) { return acc.concat(state.selected[s]); }, []).join(","));
+    }
     history.replaceState(null, "", "#" + parts.join("&"));
   }
 
@@ -395,11 +472,6 @@
     }).filter(Boolean);
     if (pts.length < 2) return false;
 
-    state.points = pts;
-    state.finished = true;
-    onGeometryChange();
-    drawMap.fitBounds(L.latLngBounds(pts).pad(0.3));
-
     var r = params.r === "2" ? "2" : "1";
     $('input[name="rangs"][value="' + r + '"]').checked = true;
     var vocs = (params.v || "").split(",").filter(function (v) { return VOC_LABELS[v]; });
@@ -407,7 +479,29 @@
     var g = PROTECTION_LABELS[params.g] ? params.g : "aucune";
     $('input[name="protection"][value="' + g + '"]').checked = true;
     readOptions();
-    updateHash();
+
+    if (params.t) {
+      var t = params.t.split(",").map(Number);
+      if (t.length === 3 && t.every(isFinite) && Math.abs(sum(t) - 100) <= 2) {
+        state.manualTex = { sand: t[0], silt: t[1], clay: t[2] };
+      }
+    }
+    if (params.s) {
+      var sel = { H: [], M: [], A: [] };
+      params.s.split(",").forEach(function (id) {
+        var sp = BY_ID[id];
+        if (sp && sel[sp.strate].indexOf(id) === -1) sel[sp.strate].push(id);
+      });
+      if (sel.H.length || sel.M.length || sel.A.length) {
+        state.selected = sel;
+        state.selectedFor = optionsKey();
+      }
+    }
+
+    state.points = pts;
+    state.finished = true;
+    onGeometryChange();
+    drawMap.fitBounds(L.latLngBounds(pts).pad(0.3));
 
     startDataFetch();
     showStep(vocs.length ? 5 : 3);
@@ -465,20 +559,19 @@
       var weights = { "0-5cm": 5, "5-15cm": 10, "15-30cm": 15 };
       var out = {};
       ((data.properties && data.properties.layers) || []).forEach(function (layer) {
-        var sum = 0, w = 0;
+        var total = 0, w = 0;
         layer.depths.forEach(function (d) {
           var v = d.values && d.values.mean;
           if (v === null || v === undefined) return;
-          sum += v * (weights[d.label] || 0);
+          total += v * (weights[d.label] || 0);
           w += weights[d.label] || 0;
         });
         var f = (layer.unit_measure && layer.unit_measure.d_factor) || 10;
-        out[layer.name] = w ? sum / w / f : null;
+        out[layer.name] = w ? total / w / f : null;
       });
       if (out.clay == null || out.sand == null || out.silt == null) {
         throw new Error("nodata");
       }
-      // clay/sand/silt sont en % après division (g/kg ÷ 10)
       var tot = out.clay + out.sand + out.silt;
       state.soil = {
         sand: out.sand / tot * 100,
@@ -486,18 +579,37 @@
         clay: out.clay / tot * 100,
         ph: out.phh2o,
         soc: out.soc,
-        cfvo: out.cfvo,
-        lat: mp.lat,
-        lng: mp.lng,
-        manual: false
+        cfvo: out.cfvo
       };
-      state.soil.cls = classifyUSDA(state.soil.sand, state.soil.clay);
     }).catch(function (e) {
       if (key !== state.dataKey) return;
       state.soilError = e && e.message === "nodata"
         ? "SoilGrids n’a pas de donnée de sol à cet endroit (zone bâtie, eau ou hors couverture)."
         : "Le service SoilGrids ne répond pas pour le moment.";
     });
+  }
+
+  // Sol utilisé pour les calculs : texture saisie par l'utilisateur si elle existe, sinon SoilGrids
+  function effectiveSoil() {
+    var base = state.soil;
+    if (state.manualTex) {
+      var t = state.manualTex;
+      return {
+        sand: t.sand, silt: t.silt, clay: t.clay,
+        ph: base ? base.ph : null,
+        soc: base ? base.soc : null,
+        cfvo: base ? base.cfvo : null,
+        cls: classifyUSDA(t.sand, t.clay),
+        manual: true
+      };
+    }
+    if (!base) return null;
+    return {
+      sand: base.sand, silt: base.silt, clay: base.clay,
+      ph: base.ph, soc: base.soc, cfvo: base.cfvo,
+      cls: classifyUSDA(base.sand, base.clay),
+      manual: false
+    };
   }
 
   function fetchProfile(key) {
@@ -561,10 +673,13 @@
       up: up,
       down: down,
       total: total,
-      meanSlope: total ? Math.abs(samples[samples.length - 1].z - samples[0].z) / total : 0,
       maxSlope: maxSlope,
       lowest: samples[minIdx]
     };
+  }
+
+  function hasLowPoint() {
+    return !!(state.profile && state.profile.max - state.profile.min > 1.5);
   }
 
   // ------------------------------------------------------------------
@@ -588,9 +703,10 @@
 
   var GROUP_TEXT = {
     S: "Sol léger (sableux) : se réchauffe vite et se travaille facilement, mais retient peu l’eau. Paillage indispensable et arrosage la première année en cas de sécheresse.",
-    L: "Sol équilibré (limoneux) : bonne réserve en eau, convient à la plupart des essences. Attention à la battance : un paillage protège la surface.",
+    L: "Sol équilibré (limoneux) : bonne réserve en eau, convient à la plupart des espèces. Attention à la battance : un paillage protège la surface.",
     A: "Sol lourd (argileux) : riche et bonne réserve en eau, mais collant l’hiver et fissuré l’été. Ne plantez pas sur sol détrempé, décompactez à l’automne."
   };
+  var GROUP_SHORT = { S: "léger (sableux)", L: "équilibré (limoneux)", A: "lourd (argileux)" };
 
   function pointInPoly(x, y, poly) {
     var inside = false;
@@ -649,7 +765,6 @@
       var active = soil && soil.cls && soil.cls.id === c.id;
       out.push('<polygon class="zone' + (active ? " is-active" : "") + '" points="' + pts + '" fill="' + c.color + '"><title>' + esc(c.fr + " (" + c.en + ")") + "</title></polygon>");
     });
-    // Étiquettes (positions ajustées à la main pour la lisibilité)
     var labelPos = {
       "clay": [22, 62], "silty-clay": [7, 47], "sandy-clay": [52, 41], "clay-loam": [32, 33],
       "silty-clay-loam": [9, 33], "sandy-clay-loam": [60, 26], "loam": [41, 17], "silt-loam": [22, 13],
@@ -658,7 +773,6 @@
     USDA.forEach(function (c) {
       var lp = labelPos[c.id], q = xy(lp[0], lp[1]);
       var words = c.fr.split(" ");
-      if (c.id === "loamy-sand" || c.id === "sand") words = [c.fr];
       var small = c.id === "loamy-sand" || c.id === "sand" || c.id === "silt";
       out.push('<text class="zone-label" x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '"' + (small ? ' style="font-size:6.5px"' : "") + ">");
       if (c.id === "loamy-sand") {
@@ -672,13 +786,12 @@
       }
       out.push("</text>");
     });
-    // Graduations
     for (var t = 20; t <= 80; t += 20) {
-      var a = xy(100 - t, t); // bord gauche : argile
+      var a = xy(100 - t, t);
       out.push('<text class="axis-tick" x="' + (a[0] - 4).toFixed(1) + '" y="' + (a[1] + 2).toFixed(1) + '" text-anchor="end">' + t + "</text>");
-      var b = xy(0, 100 - t); // bord droit : limon
+      var b = xy(0, 100 - t);
       out.push('<text class="axis-tick" x="' + (b[0] + 4).toFixed(1) + '" y="' + (b[1] + 2).toFixed(1) + '">' + t + "</text>");
-      var c2 = xy(t, 0); // bas : sable
+      var c2 = xy(t, 0);
       out.push('<text class="axis-tick" x="' + c2[0].toFixed(1) + '" y="' + (c2[1] + 10).toFixed(1) + '" text-anchor="middle">' + t + "</text>");
     }
     var left = xy(50, 50), right = xy(0, 50);
@@ -699,7 +812,8 @@
     var status = $("#soil-status");
     var tri = $("#soil-triangle");
     var det = $("#soil-details");
-    var s = state.soil;
+    var s = effectiveSoil();
+    $("#btn-manual-reset").hidden = !state.manualTex;
 
     if (!s && !state.soilError) {
       status.className = "haie-status";
@@ -710,10 +824,11 @@
     }
     if (!s) {
       status.className = "haie-status is-error";
-      status.textContent = state.soilError + " Indiquez votre texture ci-dessous si vous la connaissez ; en attendant, les essences sont choisies parmi celles qui tolèrent la plupart des sols.";
+      status.textContent = state.soilError + " Indiquez votre texture ci-dessous si vous la connaissez ; en attendant, les espèces sont classées sans tenir compte du sol.";
       tri.innerHTML = triangleSvg(null);
       det.innerHTML = "";
       $("#soil-manual").open = true;
+      updateManualSum();
       return;
     }
 
@@ -740,30 +855,53 @@
       (extra.length ? '<p class="small mb-2">' + esc(extra.join(" · ")) + "</p>" : "") +
       '<p class="small mb-1">' + esc(GROUP_TEXT[s.cls.g]) + "</p>" +
       '<p class="small text-muted mb-0">' + (s.manual
-        ? "Texture saisie par vous."
+        ? "Texture saisie par vous" + (s.ph != null ? " ; pH estimé par SoilGrids." : ".")
         : "Moyenne 0–30 cm estimée par SoilGrids au milieu du tracé (maille 250 m).") + "</p>";
 
     $("#manual-sand").value = Math.round(s.sand);
+    $("#manual-silt").value = Math.round(s.silt);
     $("#manual-clay").value = Math.round(s.clay);
-    if (s.ph != null) $("#manual-ph").value = s.ph.toFixed(1);
+    updateManualSum();
+  }
+
+  function readManual() {
+    return ["sand", "silt", "clay"].map(function (k) {
+      var v = $("#manual-" + k).value;
+      return v === "" ? NaN : Number(v);
+    });
+  }
+
+  function updateManualSum() {
+    var v = readManual(), el = $("#manual-sum");
+    if (v.some(isNaN)) { el.textContent = ""; el.className = "small mt-1 mb-0"; return; }
+    var total = sum(v);
+    var ok = Math.abs(total - 100) <= 2;
+    el.textContent = "Total : " + nf0.format(total) + " %" + (ok ? "" : " — le total doit faire 100 %");
+    el.className = "small mt-1 mb-0 " + (ok ? "text-muted" : "text-danger");
   }
 
   function initManualSoil() {
+    ["sand", "silt", "clay"].forEach(function (k) {
+      $("#manual-" + k).addEventListener("input", updateManualSum);
+    });
     $("#btn-manual-soil").addEventListener("click", function () {
-      var sand = Number($("#manual-sand").value), clay = Number($("#manual-clay").value);
-      var phv = $("#manual-ph").value === "" ? null : Number($("#manual-ph").value);
-      if (!isFinite(sand) || !isFinite(clay) || sand < 0 || clay < 0 || sand + clay > 100) {
-        alert("Sable + argile doivent faire au plus 100 %.");
+      var v = readManual();
+      if (v.some(function (x) { return isNaN(x) || x < 0 || x > 100; })) {
+        alert("Indiquez des pourcentages entre 0 et 100 pour le sable, le limon et l’argile.");
         return;
       }
-      var prev = state.soil || {};
-      state.soil = {
-        sand: sand, clay: clay, silt: 100 - sand - clay,
-        ph: phv != null && isFinite(phv) ? phv : (prev.ph != null ? prev.ph : null),
-        soc: prev.soc, cfvo: prev.cfvo, manual: true
-      };
-      state.soil.cls = classifyUSDA(sand, clay);
-      state.soilError = null;
+      var total = sum(v);
+      if (Math.abs(total - 100) > 2) {
+        alert("Sable + limon + argile doivent faire 100 % (actuellement " + nf0.format(total) + " %).");
+        return;
+      }
+      // Petit écart d'arrondi : on ramène le total à 100 %
+      state.manualTex = { sand: v[0] / total * 100, silt: v[1] / total * 100, clay: v[2] / total * 100 };
+      renderSoil();
+      renderPlan();
+    });
+    $("#btn-manual-reset").addEventListener("click", function () {
+      state.manualTex = null;
       renderSoil();
       renderPlan();
     });
@@ -811,23 +949,22 @@
     var path = pr.samples.map(function (s, i) { return (i ? "L" : "M") + X(s.d).toFixed(1) + "," + Y(s.z).toFixed(1); }).join("");
     var area = path + "L" + X(total).toFixed(1) + "," + (mt + ih) + "L" + ml + "," + (mt + ih) + "Z";
 
-    var g = [];
+    var lines = [], labels = [];
     var ys = niceStep(y1 - y0, 4);
     for (var z = Math.ceil(y0 / ys) * ys; z <= y1; z += ys) {
-      g.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(z).toFixed(1) + '" y2="' + Y(z).toFixed(1) + '"/>');
-      g.push('<text class="tick" x="' + (ml - 6) + '" y="' + (Y(z) + 4).toFixed(1) + '" text-anchor="end">' + nf0.format(z) + " m</text>");
+      lines.push('<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Y(z).toFixed(1) + '" y2="' + Y(z).toFixed(1) + '"/>');
+      labels.push('<text class="tick" x="' + (ml - 6) + '" y="' + (Y(z) + 4).toFixed(1) + '" text-anchor="end">' + nf0.format(z) + " m</text>");
     }
     var xs = niceStep(total, 6);
     for (var d = 0; d <= total + 0.001; d += xs) {
-      g.push('<text class="tick" x="' + X(d).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + fmtLength(d) + "</text>");
+      labels.push('<text class="tick" x="' + X(d).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + fmtLength(d) + "</text>");
     }
 
     var low = pr.lowest;
     chart.innerHTML =
       '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Profil altimétrique du tracé">' +
       '<defs><linearGradient id="pf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#69a77b" stop-opacity="0.55"/><stop offset="1" stop-color="#69a77b" stop-opacity="0.05"/></linearGradient></defs>' +
-      '<g class="grid">' + g.filter(function (s) { return s.indexOf("<line") === 0; }).join("") + "</g>" +
-      g.filter(function (s) { return s.indexOf("<text") === 0; }).join("") +
+      '<g class="grid">' + lines.join("") + "</g>" + labels.join("") +
       '<path d="' + area + '" fill="url(#pf)"/>' +
       '<path d="' + path + '" fill="none" stroke="#1f6b3b" stroke-width="2.2" stroke-linejoin="round"/>' +
       '<circle cx="' + X(low.d).toFixed(1) + '" cy="' + Y(low.z).toFixed(1) + '" r="4" fill="#2f6fb0"><title>Point bas</title></circle>' +
@@ -868,29 +1005,41 @@
     hit.addEventListener("mouseleave", onLeave);
 
     var pct = function (v) { return nf1.format(v * 100) + " %"; };
-    var html = '<div class="haie-profile-stats">' +
+    var tip;
+    if (pr.maxSlope > 0.15) {
+      tip = "Pente forte sur une partie du tracé : fixez bien le paillage, plantez en petites cuvettes et évitez de travailler le sol dans le sens de la pente.";
+    } else if (pr.maxSlope > 0.05) {
+      tip = "Pente modérée : une haie perpendiculaire à la pente freine le ruissellement et retient la terre ; dans le sens de la pente, elle joue moins ce rôle.";
+    } else {
+      tip = "Terrain plutôt plat.";
+    }
+    notes.innerHTML = '<div class="haie-profile-stats">' +
       "<span>Altitude&nbsp;: <strong>" + nf0.format(pr.min) + " à " + nf0.format(pr.max) + "&nbsp;m</strong></span>" +
       "<span>Dénivelé&nbsp;: <strong>+" + nf0.format(pr.up) + "&nbsp;m / −" + nf0.format(pr.down) + "&nbsp;m</strong></span>" +
       "<span>Pente maxi&nbsp;: <strong>" + pct(pr.maxSlope) + "</strong></span>" +
-      "</div>";
-    var tips = [];
-    if (pr.maxSlope > 0.15) {
-      tips.push("Pente forte sur une partie du tracé : fixez bien le paillage, plantez en petites cuvettes et évitez de travailler le sol dans le sens de la pente.");
-    } else if (pr.maxSlope > 0.05) {
-      tips.push("Pente modérée : une haie perpendiculaire à la pente freine le ruissellement et retient la terre ; dans le sens de la pente, elle joue moins ce rôle.");
-    } else {
-      tips.push("Terrain plutôt plat.");
-    }
-    if (pr.max - pr.min > 1.5) {
-      tips.push("Le point bas (point bleu, à " + fmtLength(low.d) + " du départ) peut rester humide l’hiver : réservez-y les essences qui supportent l’humidité (aulne, saules, viorne obier, bourdaine).");
-    }
-    notes.innerHTML = html + '<p class="mb-0">' + esc(tips.join(" ")) + "</p>";
+      "</div>" +
+      '<p class="mb-0">' + esc(tip) + ' <span id="wet-note"></span></p>';
+    renderWetNote();
+  }
 
-    renderFacts();
+  // Conseil sur le point bas, adapté aux espèces retenues
+  function renderWetNote() {
+    var el = $("#wet-note");
+    if (!el) return;
+    if (!hasLowPoint()) { el.textContent = ""; return; }
+    var low = state.profile.lowest;
+    var txt = "Le point bas (point bleu, à " + fmtLength(low.d) + " du départ) peut rester humide l’hiver";
+    var wet = lastPlan ? lastPlan.rows.filter(function (r) { return r.sp.frais || r.sp.humide; }).map(function (r) { return r.sp.nom; }) : [];
+    if (wet.length) {
+      txt += " : parmi vos espèces, privilégiez-y " + joinFr(wet) + ", qui supportent un sol frais.";
+    } else {
+      txt += " : aucune des espèces retenues n’aime les sols humides ; vous pouvez en ajouter une repérée « Sol frais » dans la liste.";
+    }
+    el.textContent = txt;
   }
 
   // ------------------------------------------------------------------
-  // Schéma d'implantation
+  // Motif de plantation
   // ------------------------------------------------------------------
   function buildPattern() {
     var v = state.vocations;
@@ -905,229 +1054,412 @@
         : ["A", "A", "A", "M", "A", "A", "A", "A", "A", "M", "A", "A"];
       rows.push({ offset: 0.5, slots: rowB });
     }
-    return { module: 12, spacing: 1, rowGap: 1, rows: rows, defOnly: defOnly };
+    return { module: 12, spacing: 1, rows: rows, defOnly: defOnly };
   }
 
-  function countPlants(pattern, length) {
-    var c = { H: 0, M: 0, A: 0 };
-    pattern.rows.forEach(function (row) {
+  // Toutes les positions de plantation le long de la haie, dans l'ordre
+  function listPositions(pattern, length) {
+    var pos = [];
+    pattern.rows.forEach(function (row, ri) {
       if (length < row.offset) return;
       var n = Math.floor((length - row.offset) / pattern.spacing + 1e-9) + 1;
-      for (var i = 0; i < n; i++) c[row.slots[i % pattern.module]]++;
+      for (var i = 0; i < n; i++) {
+        pos.push({ x: i * pattern.spacing + row.offset, row: ri, strate: row.slots[i % pattern.module], sp: null });
+      }
     });
+    pos.sort(function (a, b) { return a.x - b.x || a.row - b.row; });
+    return pos;
+  }
+
+  function countByStrate(positions) {
+    var c = { H: 0, M: 0, A: 0 };
+    positions.forEach(function (p) { c[p.strate]++; });
     c.total = c.H + c.M + c.A;
     return c;
   }
 
-  function listPositions(slots, type, offset) {
-    var pos = [];
-    slots.forEach(function (s, i) { if (s === type) pos.push(nf1.format(i + offset)); });
-    return pos;
-  }
-
-  function joinFr(arr) {
-    if (arr.length <= 1) return arr.join("");
-    return arr.slice(0, -1).join(", ") + " et " + arr[arr.length - 1];
-  }
-
-  function describeRow(row) {
-    var parts = [];
-    ["H", "M", "A"].forEach(function (t) {
-      var pos = listPositions(row.slots, t, row.offset);
-      if (!pos.length) return;
-      var label = pos.length > 1 ? STRATE_PLURAL[t] : STRATE_LABELS[t].toLowerCase();
-      if (t === "A" && pos.length > 4) {
-        parts.push(pos.length + " " + label + " dans les intervalles");
-      } else if (t === "A") {
-        parts.push(pos.length + " " + label + " dans les trous (à " + joinFr(pos) + " m)");
-      } else if (t === "M" && pos.length >= 5) {
-        parts.push(pos.length + " " + label + " tous les 2 m (à " + joinFr(pos) + " m)");
-      } else {
-        parts.push(pos.length + " " + label + " à " + joinFr(pos) + " m");
-      }
-    });
-    return joinFr(parts);
-  }
-
-  function renderScheme(pattern, counts) {
-    var mod = pattern.module;
-    var txt = "Sur " + mod + " mètres, plants espacés de 1 m&nbsp;: " + esc(describeRow(pattern.rows[0])) + ".";
-    if (pattern.rows[1]) {
-      txt += " Second rang à 1 m du premier, décalé de 50 cm (quinconce)&nbsp;: " + esc(describeRow(pattern.rows[1])) + ".";
-    }
-    txt += " Ce motif se répète sur toute la longueur, soit <strong>" + nf0.format(counts.total) + " plants</strong> pour " +
-      fmtLength(state.length) + " (" + counts.H + " " + STRATE_PLURAL.H + ", " + counts.M + " " + STRATE_PLURAL.M + ", " + counts.A + " " + STRATE_PLURAL.A + ").";
-    if (pattern.defOnly) txt += " Haie défensive : peu d’arbres, beaucoup d’arbustes épineux pour une haie basse et impénétrable.";
-    $("#scheme-text").innerHTML = txt;
-
-    var px = 62, ml = 30, W = ml * 2 + px * mod, rowY = [52], H = 104;
-    if (pattern.rows[1]) { rowY.push(52 + 46); H = 150; }
-    var s = ['<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Schéma d’implantation sur ' + mod + ' mètres">'];
-    // Bande de paillage
-    var bandTop = rowY[0] - 22, bandBot = rowY[rowY.length - 1] + 22;
-    s.push('<rect x="' + (ml - 14) + '" y="' + bandTop + '" width="' + (px * mod + 28) + '" height="' + (bandBot - bandTop) + '" rx="10" fill="#efe9dc"/>');
-    pattern.rows.forEach(function (row, ri) {
-      var y = rowY[ri];
-      s.push('<line x1="' + (ml - 10) + '" x2="' + (ml + px * mod + 10) + '" y1="' + y + '" y2="' + y + '" stroke="#d8cfbb" stroke-dasharray="4 4"/>');
-      row.slots.forEach(function (t, i) {
-        var x = ml + (i + row.offset) * px;
-        s.push('<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="' + STRATE_RADIUS[t] + '" fill="' + STRATE_COLORS[t] + '" stroke="#fff" stroke-width="2"><title>' +
-          STRATE_LABELS[t] + " · " + nf1.format(i + row.offset) + " m</title></circle>");
-      });
-    });
-    // Règle
-    var ry = H - 14;
-    s.push('<line x1="' + ml + '" x2="' + (ml + px * mod) + '" y1="' + (ry - 10) + '" y2="' + (ry - 10) + '" stroke="#adb5bd"/>');
-    for (var m = 0; m <= mod; m++) {
-      var x = ml + m * px;
-      s.push('<line x1="' + x + '" x2="' + x + '" y1="' + (ry - 14) + '" y2="' + (ry - 6) + '" stroke="#adb5bd"/>');
-      if (m % 2 === 0) s.push('<text class="meter" x="' + x + '" y="' + (ry + 4) + '">' + m + " m</text>");
-    }
-    s.push("</svg>");
-    $("#scheme-svg").innerHTML = s.join("");
-
-    $("#scheme-legend").innerHTML = ["H", "M", "A"].map(function (t) {
-      var r = STRATE_RADIUS[t];
-      return '<span><span class="haie-dot" style="width:' + r * 1.6 + "px;height:" + r * 1.6 + "px;background:" + STRATE_COLORS[t] + '"></span>' +
-        STRATE_LABELS[t] + (t === "H" ? " (arbre, 15–25 m)" : t === "M" ? " (cépée, 6–12 m)" : " (1–5 m)") + "</span>";
-    }).join("") + '<span><span class="haie-dot" style="width:16px;height:10px;border-radius:3px;background:#efe9dc"></span>Paillage / bâche</span>';
-  }
-
   // ------------------------------------------------------------------
-  // Sélection des essences
+  // Adaptation des espèces au sol et au projet
   // ------------------------------------------------------------------
-  function selectSpecies(counts) {
-    var soil = state.soil;
-    var tex = soil && soil.cls ? soil.cls.g : null;
-    var ph = soil ? phClass(soil.ph) : null;
+  var LEVELS = [
+    { label: "Déconseillée", color: "#c0392b" },
+    { label: "Peu adaptée", color: "#e67e22" },
+    { label: "Possible", color: "#d4ac0d" },
+    { label: "Adaptée", color: "#7cb342" },
+    { label: "Très adaptée", color: "#1e8449" }
+  ];
+
+  function rateSpecies(sp, ctx) {
+    var reasons = [];
+    var texOk = !ctx.tex || sp.tex.indexOf(ctx.tex) !== -1;
+    var phOk = !ctx.ph || sp.ph.indexOf(ctx.ph) !== -1;
+    // Espèces de sols humides : adaptées en sol lourd ; seulement « possibles » au point bas d'un tracé
+    var wetOk = !sp.humide || ctx.wet || ctx.lowPoint;
+    var wetCap = sp.humide && !ctx.wet && ctx.lowPoint;
     var vocs = state.vocations;
-    var lowWet = state.profile && state.profile.max - state.profile.min > 1.5;
+    var matches = vocs.filter(function (v) { return sp.voc.indexOf(v) !== -1; });
+    var vocFit = vocs.length ? matches.length / vocs.length : 0;
 
-    function compatible(sp, strict) {
-      if (strict >= 1 && tex && sp.tex.indexOf(tex) === -1) return false;
-      if (strict >= 2 && ph && sp.ph.indexOf(ph) === -1) return false;
-      return true;
-    }
+    if (!texOk) reasons.push("ne convient pas à un sol " + GROUP_SHORT[ctx.tex]);
+    if (!phOk) reasons.push("ne convient pas à un sol " + (ctx.ph === "neutre" ? "neutre" : ctx.ph));
+    if (!wetOk) reasons.push("réservée aux sols frais à humides");
+    if (wetCap) reasons.push("à réserver au point bas du tracé, si le sol y reste humide l’hiver");
 
-    function score(sp) {
-      var sc = 0;
-      vocs.forEach(function (v) { if (sp.voc.indexOf(v) !== -1) sc += 2; });
-      if (vocs.indexOf("defensive") !== -1 && sp.epine) sc += 1.5;
-      if (vocs.indexOf("brisevent") !== -1 && sp.persist) sc += 1;
-      // Essences de sols humides : seulement si le sol est lourd ou s'il y a un point bas
-      if (sp.id === "aulne" || sp.id === "saule-roux") sc += (tex === "A" || lowWet) ? 0 : -3;
-      if (sp.frais && tex === "A") sc += 0.5;
-      return sc;
-    }
+    var level;
+    if (!texOk) level = 0;
+    else if (!phOk || !wetOk) level = 1;
+    else if (vocFit >= 0.5) level = 4;
+    else if (vocFit > 0) level = 3;
+    else level = 2;
+    if (wetCap && level > 2) level = 2;
+    if (sp.warn && level > 2) level--;
+    if (texOk && phOk && wetOk && !matches.length) reasons.push("ne répond à aucune des vocations choisies");
+    if (sp.warn) reasons.push(sp.warn);
 
+    // Score fin pour départager les espèces d'un même niveau
+    var score = level * 10 + matches.length * 2;
+    if (vocs.indexOf("defensive") !== -1 && sp.epine) score += 1.5;
+    if (vocs.indexOf("brisevent") !== -1 && (sp.persist || sp.marc)) score += 1;
+    if (sp.frais && ctx.wet) score += 0.5;
+
+    return { sp: sp, level: level, score: score, matches: matches, reasons: reasons };
+  }
+
+  function projectContext() {
+    var soil = effectiveSoil();
+    return {
+      tex: soil ? soil.cls.g : null,
+      ph: soil ? phClass(soil.ph) : null,
+      wet: !!(soil && soil.cls.g === "A"),
+      lowPoint: hasLowPoint()
+    };
+  }
+
+  function rankAll(ctx) {
+    var out = { H: [], M: [], A: [] };
+    ESPECES.forEach(function (sp, i) {
+      var r = rateSpecies(sp, ctx);
+      r.i = i;
+      out[sp.strate].push(r);
+    });
+    STRATES.forEach(function (s) {
+      out[s].sort(function (a, b) { return b.score - a.score || a.i - b.i; });
+    });
+    return out;
+  }
+
+  // Sélection automatique : assez d'espèces pour la diversité, mais au moins 10 plants par espèce
+  function autoSelect(ranked, counts) {
+    var vocs = state.vocations;
     var wanted = {
       H: vocs.indexOf("ombre") !== -1 || vocs.indexOf("productive") !== -1 ? 4 : 3,
       M: 4,
       A: vocs.indexOf("defensive") !== -1 || vocs.indexOf("mellifere") !== -1 ? 8 : 6
     };
-
-    var selection = [];
-    ["H", "M", "A"].forEach(function (strate) {
-      var n = Math.min(wanted[strate], counts[strate]);
-      if (!n) return;
-      var pool = [];
-      for (var strict = 2; strict >= 0 && pool.length < Math.min(n, 2); strict--) {
-        pool = ESPECES.filter(function (sp) { return sp.strate === strate && compatible(sp, strict); });
-      }
-      pool = pool.map(function (sp, i) { return { sp: sp, sc: score(sp), i: i }; });
-
-      // Choix glouton : meilleur score, avec bonus pour les mois de floraison pas encore couverts (mellifère)
-      var chosen = [], months = {};
-      while (chosen.length < n && pool.length) {
+    var sel = { H: [], M: [], A: [] };
+    STRATES.forEach(function (s) {
+      if (!counts[s]) return;
+      var n = Math.min(wanted[s], Math.max(1, Math.floor(counts[s] / MIN_PER_SPECIES)), counts[s]);
+      var pool = ranked[s].filter(function (r) { return r.level >= 3; });
+      if (pool.length < n) pool = ranked[s].filter(function (r) { return r.level >= 2; });
+      if (pool.length < n) pool = ranked[s].slice();
+      pool = pool.slice();
+      var months = {};
+      while (sel[s].length < n && pool.length) {
         pool.forEach(function (c) {
           var bonus = 0;
           if (vocs.indexOf("mellifere") !== -1) {
             (c.sp.fleur || []).forEach(function (m) { if (!months[m]) bonus += 0.4; });
           }
-          c.total = c.sc + bonus;
+          c.pick = c.score + bonus;
         });
-        pool.sort(function (a, b) { return b.total - a.total || a.i - b.i; });
+        pool.sort(function (a, b) { return b.pick - a.pick || a.i - b.i; });
         var pick = pool.shift();
         (pick.sp.fleur || []).forEach(function (m) { months[m] = true; });
-        chosen.push(pick);
+        sel[s].push(pick.sp.id);
       }
+    });
+    return sel;
+  }
 
-      // Répartition des plants de la strate (méthode des plus forts restes, pondérée par le score)
-      var weights = chosen.map(function (c) { return Math.max(1, c.sc + 1); });
-      var wsum = weights.reduce(function (a, b) { return a + b; }, 0);
-      var raw = weights.map(function (w) { return w / wsum * counts[strate]; });
-      var alloc = raw.map(Math.floor);
-      var left = counts[strate] - alloc.reduce(function (a, b) { return a + b; }, 0);
-      raw.map(function (r, i) { return { i: i, f: r - Math.floor(r) }; })
-        .sort(function (a, b) { return b.f - a.f; })
-        .slice(0, left)
-        .forEach(function (o) { alloc[o.i]++; });
-      chosen.forEach(function (c, i) {
-        if (alloc[i] > 0) selection.push({ sp: c.sp, n: alloc[i] });
+  // Plants à commander : petite marge de chantier, total arrondi à la dizaine, 10 plants mini par espèce
+  function orderQuantities(rows) {
+    var planted = sum(rows.map(function (r) { return r.planted; }));
+    if (!planted) return 0;
+    var margin = Math.max(3, Math.ceil(planted * 0.02));
+    var target = Math.ceil((planted + margin) / 10) * 10;
+    var extras = apportion(target - planted, rows.map(function (r) { return r.planted; }));
+    rows.forEach(function (r, i) { r.ordered = Math.max(MIN_PER_SPECIES, r.planted + extras[i]); });
+    var total = sum(rows.map(function (r) { return r.ordered; }));
+    var rounded = Math.ceil(total / 10) * 10;
+    // Complète jusqu'à la dizaine en commençant par les espèces les plus plantées
+    var order = rows.map(function (r, i) { return i; }).sort(function (a, b) { return rows[b].planted - rows[a].planted; });
+    for (var k = 0; total < rounded; k++, total++) rows[order[k % order.length]].ordered++;
+    return total;
+  }
+
+  // Place chaque espèce sur la haie en les répartissant régulièrement dans leur strate
+  function assignSpecies(positions, rows) {
+    STRATES.forEach(function (s) {
+      var slots = positions.filter(function (p) { return p.strate === s; });
+      var sps = rows.filter(function (r) { return r.sp.strate === s && r.planted > 0; });
+      if (!sps.length) return;
+      var N = slots.length, given = sps.map(function () { return 0; });
+      var last = -1;
+      slots.forEach(function (slot, k) {
+        var best = -1, bestDef = -Infinity;
+        sps.forEach(function (r, i) {
+          if (given[i] >= r.planted) return;
+          var def = r.planted * (k + 1) / N - given[i] - (i === last ? 0.5 : 0);
+          if (def > bestDef) { bestDef = def; best = i; }
+        });
+        if (best < 0) best = 0;
+        slot.sp = sps[best].sp;
+        given[best]++;
+        last = best;
       });
     });
-    return { list: selection, tex: tex, ph: ph };
   }
 
-  function renderSpecies(counts) {
-    var sel = selectSpecies(counts);
-    var intro;
-    if (state.soil) {
-      intro = "Essences locales adaptées à un sol " + state.soil.cls.fr.toLowerCase() +
-        (sel.ph ? " " + (sel.ph === "neutre" ? "au pH neutre" : sel.ph) : "") +
-        ", classées selon vos vocations. " + ESPECES.length + " essences étudiées, " + sel.list.length + " retenues.";
-    } else {
-      intro = "Sélection provisoire en attendant les données de sol.";
-    }
-    $("#species-intro").textContent = intro;
+  function computePlan() {
+    var pattern = buildPattern();
+    var positions = listPositions(pattern, state.length);
+    var counts = countByStrate(positions);
+    var ctx = projectContext();
+    var ranked = rankAll(ctx);
 
-    $("#species-body").innerHTML = sel.list.map(function (row) {
-      var sp = row.sp;
-      var tags = VOC_ORDER.filter(function (v) { return sp.voc.indexOf(v) !== -1; }).map(function (v) {
-        return '<span class="haie-tag' + (state.vocations.indexOf(v) !== -1 ? " is-match" : "") + '">' + VOC_LABELS[v] + "</span>";
-      });
-      if (sp.persist) tags.push('<span class="haie-tag">Feuillage l’hiver</span>');
-      return "<tr>" +
-        "<td><strong>" + esc(sp.nom) + '</strong> <span class="latin">' + esc(sp.latin) + '</span><div class="small text-muted">' + esc(sp.note) + "</div></td>" +
-        '<td><span class="haie-strate"><span class="haie-dot" style="width:10px;height:10px;background:' + STRATE_COLORS[sp.strate] + '"></span> ' + STRATE_LABELS[sp.strate] + "</span></td>" +
-        '<td class="text-end"><strong>' + row.n + "</strong></td>" +
-        "<td>" + tags.join("") + "</td>" +
-        "</tr>";
-    }).join("");
+    if (state.selected && state.selectedFor !== optionsKey()) state.selected = null;
+    var sel = state.selected || autoSelect(ranked, counts);
+    // Une strate présente dans le motif doit avoir au moins une espèce
+    STRATES.forEach(function (s) {
+      sel[s] = sel[s].filter(function (id) { return BY_ID[id]; });
+      if (counts[s] && !sel[s].length && ranked[s].length) sel[s] = [ranked[s][0].sp.id];
+    });
+
+    var rows = [];
+    STRATES.forEach(function (s) {
+      var ids = sel[s];
+      var alloc = apportion(counts[s], ids.map(function () { return 1; }));
+      ids.forEach(function (id, i) { rows.push({ sp: BY_ID[id], planted: alloc[i], ordered: 0 }); });
+    });
+    var ordered = orderQuantities(rows);
+    assignSpecies(positions, rows);
+
+    return {
+      pattern: pattern, positions: positions, counts: counts, ctx: ctx, ranked: ranked,
+      sel: sel, rows: rows, ordered: ordered
+    };
   }
 
   // ------------------------------------------------------------------
-  // Budget indicatif
+  // Rendu : espèces
+  // ------------------------------------------------------------------
+  function renderSpecies(plan) {
+    var soil = effectiveSoil();
+    var intro = soil
+      ? "Sol " + esc(soil.cls.fr.toLowerCase()) + ", " + { S: "léger", L: "équilibré", A: "lourd" }[soil.cls.g] +
+        (plan.ctx.ph ? ", pH " + (plan.ctx.ph === "neutre" ? "neutre" : plan.ctx.ph) : "") + ". "
+      : "Données de sol non disponibles : le classement ne tient compte que de votre projet. ";
+    intro += "<strong>" + nf0.format(plan.counts.total) + " plants à planter</strong> (1 plant par mètre" +
+      (state.rangs === 2 ? " et par rang" : "") + "), soit <strong>" + nf0.format(plan.ordered) +
+      " plants à commander</strong> : les " + nf0.format(plan.ordered - plan.counts.total) +
+      " plants en plus arrondissent la commande et assurent au moins " + MIN_PER_SPECIES +
+      " plants par espèce. Ils servent de réserve sur le chantier (mesures fausses, espacement décalé, plants cassés, regarnissage).";
+    $("#species-intro").innerHTML = intro;
+
+    $("#adapt-legend").innerHTML = LEVELS.slice().reverse().map(function (l) {
+      return '<span><span class="haie-adapt-dot" style="background:' + l.color + '"></span>' + l.label + "</span>";
+    }).join("");
+
+    var byId = {};
+    plan.rows.forEach(function (r) { byId[r.sp.id] = r; });
+
+    var html = [];
+    STRATES.forEach(function (s) {
+      if (!plan.counts[s]) return;
+      var chosen = plan.sel[s].length;
+      var per = chosen ? plan.counts[s] / chosen : 0;
+      var warn = chosen && per < MIN_PER_SPECIES
+        ? ' <span class="haie-group-warn">moins de ' + MIN_PER_SPECIES + " plants par espèce : commande arrondie à " + MIN_PER_SPECIES + "</span>"
+        : "";
+      html.push('<tr class="haie-group"><th colspan="6">' + STRATE_TITLES[s] + ' <span class="haie-group-meta">' +
+        nf0.format(plan.counts[s]) + " plants · " + chosen + " espèce" + (chosen > 1 ? "s" : "") + " choisie" + (chosen > 1 ? "s" : "") + "</span>" + warn + "</th></tr>");
+
+      plan.ranked[s].forEach(function (r) {
+        var sp = r.sp, row = byId[sp.id], isSel = !!row;
+        var lv = LEVELS[r.level];
+        var lockLast = isSel && chosen <= 1;
+        var full = !isSel && chosen >= plan.counts[s];
+        var tags = VOC_ORDER.filter(function (v) { return sp.voc.indexOf(v) !== -1; }).map(function (v) {
+          return '<span class="haie-tag' + (state.vocations.indexOf(v) !== -1 ? " is-match" : "") + '">' + VOC_LABELS[v] + "</span>";
+        });
+        if (sp.persist) tags.push('<span class="haie-tag">Persistante</span>');
+        if (sp.marc) tags.push('<span class="haie-tag">Marcescente</span>');
+        if (sp.epine) tags.push('<span class="haie-tag">Épineuse</span>');
+        if (sp.frais) tags.push('<span class="haie-tag">Sol frais</span>');
+        var title = r.reasons.length ? r.reasons.join(" ; ") : "Adaptée à votre sol et à vos vocations";
+        html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '">' +
+          '<td class="haie-col-check"><input type="checkbox" class="form-check-input" data-species="' + sp.id + '"' +
+            (isSel ? " checked" : "") + (lockLast || full ? " disabled" : "") +
+            ' aria-label="Choisir ' + esc(sp.nom) + '"' +
+            (lockLast ? ' title="Gardez au moins une espèce dans cette strate"' : full ? ' title="Autant d’espèces que de plants dans cette strate"' : "") + "></td>" +
+          "<td><strong>" + esc(sp.nom) + '</strong> <span class="latin">' + esc(sp.latin) + "</span>" +
+            '<div class="small text-muted">' + esc(sp.note) + "</div>" +
+            (sp.warn ? '<div class="small haie-warn">' + esc(sp.warn) + "</div>" : "") + "</td>" +
+          '<td><span class="haie-adapt" style="--c:' + lv.color + '" title="' + esc(title) + '">' + lv.label + "</span>" +
+            (r.level < 3 && r.reasons.length ? '<div class="small text-muted haie-adapt-why">' + esc(r.reasons[0]) + "</div>" : "") + "</td>" +
+          '<td class="text-end">' + (isSel ? "<strong>" + row.planted + "</strong>" : "—") + "</td>" +
+          '<td class="text-end">' + (isSel ? "<strong>" + row.ordered + "</strong>" : "—") + "</td>" +
+          "<td>" + tags.join("") + "</td>" +
+          "</tr>");
+      });
+    });
+    $("#species-body").innerHTML = html.join("");
+
+    $all("#species-body input[data-species]").forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        var sp = BY_ID[cb.getAttribute("data-species")];
+        var sel = { H: plan.sel.H.slice(), M: plan.sel.M.slice(), A: plan.sel.A.slice() };
+        var list = sel[sp.strate];
+        var i = list.indexOf(sp.id);
+        if (cb.checked && i === -1) list.push(sp.id);
+        if (!cb.checked && i !== -1) list.splice(i, 1);
+        state.selected = sel;
+        state.selectedFor = optionsKey();
+        renderPlan();
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Rendu : schéma d'implantation
+  // ------------------------------------------------------------------
+  function renderScheme(plan) {
+    var pattern = plan.pattern;
+    var excerpt = Math.min(pattern.module, state.length);
+    var shown = plan.positions.filter(function (p) { return p.x < pattern.module - 1e-9 && p.x <= excerpt + 1e-9; });
+
+    // Description texte, rang par rang, avec les espèces exactes
+    var parts = [];
+    pattern.rows.forEach(function (row, ri) {
+      var items = shown.filter(function (p) { return p.row === ri; });
+      if (!items.length) return;
+      var byStrate = STRATES.map(function (s) {
+        var list = items.filter(function (p) { return p.strate === s; });
+        if (!list.length) return "";
+        var detail = list.map(function (p) { return esc(p.sp ? p.sp.nom : "?") + " (" + nf1.format(p.x) + " m)"; });
+        var head = list.length > 1 ? STRATE_TITLES[s] : STRATE_LABELS[s];
+        return "<li><strong>" + head + "</strong>&nbsp;: " + joinFr(detail) + "</li>";
+      }).join("");
+      var title = pattern.rows.length > 1
+        ? (ri === 0 ? "Rang 1" : "Rang 2, à 1 m du premier et décalé de 50 cm (quinconce)")
+        : "Un plant tous les mètres";
+      parts.push('<p class="mb-1"><strong>' + title + '</strong></p><ul class="haie-scheme-list">' + byStrate + "</ul>");
+    });
+    var intro = '<p class="mb-2">Sur les ' + nf0.format(Math.ceil(excerpt)) + " premiers mètres&nbsp;:</p>";
+    var outro = '<p class="mb-0">Le motif des strates se répète sur toute la longueur (' + fmtLength(state.length) + ", " +
+      nf0.format(plan.counts.total) + " plants&nbsp;: " + plan.counts.H + " " + STRATE_PLURAL.H + ", " + plan.counts.M + " " +
+      STRATE_PLURAL.M + ", " + plan.counts.A + " " + STRATE_PLURAL.A + "). Les espèces alternent d’un motif à l’autre pour ne pas planter deux fois la même côte à côte&nbsp;: le plan complet ci-dessous donne la position de chaque plant." +
+      (pattern.defOnly ? " Haie défensive&nbsp;: peu d’arbres, beaucoup d’arbustes épineux pour une haie basse et impénétrable." : "") + "</p>";
+    $("#scheme-text").innerHTML = intro + parts.join("") + outro;
+
+    // Dessin
+    var mod = pattern.module, px = 64, ml = 40, mr = 110;
+    var W = ml + mr + px * (mod - 1) + px / 2;
+    var labelSpace = 135;
+    var rowY = [labelSpace + 10];
+    if (pattern.rows[1]) rowY.push(rowY[0] + 46);
+    var H = rowY[rowY.length - 1] + (pattern.rows[1] ? labelSpace : 20) + 30;
+    var s = ['<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Schéma d’implantation sur ' + mod + ' mètres">'];
+    var bandTop = rowY[0] - 22, bandBot = rowY[rowY.length - 1] + 22;
+    s.push('<rect x="' + (ml - 16) + '" y="' + bandTop + '" width="' + (px * (mod - 1) + px / 2 + 32) + '" height="' + (bandBot - bandTop) + '" rx="10" fill="#efe9dc"/>');
+    pattern.rows.forEach(function (row, ri) {
+      var y = rowY[ri];
+      s.push('<line x1="' + (ml - 10) + '" x2="' + (ml + px * (mod - 1) + px / 2 + 10) + '" y1="' + y + '" y2="' + y + '" stroke="#d8cfbb" stroke-dasharray="4 4"/>');
+    });
+    shown.forEach(function (p) {
+      var x = ml + p.x * px, y = rowY[p.row];
+      var r = STRATE_RADIUS[p.strate];
+      s.push('<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="' + r + '" fill="' + STRATE_COLORS[p.strate] + '" stroke="#fff" stroke-width="2"><title>' +
+        esc((p.sp ? p.sp.nom : "") + " · " + STRATE_LABELS[p.strate] + " · " + nf1.format(p.x) + " m") + "</title></circle>");
+      var up = p.row === 0;
+      var ty = up ? y - r - 6 : y + r + 6;
+      s.push('<text class="species-label" x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + (up ? -50 : 50) + " " + x.toFixed(1) + " " + ty.toFixed(1) + ')"' +
+        ' text-anchor="start" dominant-baseline="middle">' + esc(p.sp ? p.sp.nom : "") + "</text>");
+    });
+    // Règle
+    var ry = H - 12;
+    s.push('<line x1="' + ml + '" x2="' + (ml + px * (mod - 1)) + '" y1="' + (ry - 12) + '" y2="' + (ry - 12) + '" stroke="#adb5bd"/>');
+    for (var m = 0; m < mod; m++) {
+      var x = ml + m * px;
+      s.push('<line x1="' + x + '" x2="' + x + '" y1="' + (ry - 16) + '" y2="' + (ry - 8) + '" stroke="#adb5bd"/>');
+      if (m % 2 === 0 || m === mod - 1) s.push('<text class="meter" x="' + x + '" y="' + (ry + 2) + '">' + m + " m</text>");
+    }
+    s.push("</svg>");
+    $("#scheme-svg").innerHTML = s.join("");
+
+    $("#scheme-legend").innerHTML = STRATES.map(function (t) {
+      var r = STRATE_RADIUS[t];
+      return '<span><span class="haie-dot" style="width:' + r * 1.6 + "px;height:" + r * 1.6 + "px;background:" + STRATE_COLORS[t] + '"></span>' +
+        STRATE_LABELS[t] + (t === "H" ? " (arbre, 15–25 m)" : t === "M" ? " (cépée, 6–12 m)" : " (1–5 m)") + "</span>";
+    }).join("") + '<span><span class="haie-dot" style="width:16px;height:10px;border-radius:3px;background:#efe9dc"></span>Paillage / bâche</span>';
+
+    if ($("#fullplan").open) renderFullPlan(plan);
+  }
+
+  function renderFullPlan(plan) {
+    var two = plan.pattern.rows.length > 1;
+    var byX = {};
+    plan.positions.forEach(function (p) {
+      var k = Math.floor(p.x + 1e-9);
+      if (!byX[k]) byX[k] = [null, null];
+      byX[k][p.row] = p;
+    });
+    var keys = Object.keys(byX).map(Number).sort(function (a, b) { return a - b; });
+    var cell = function (p) {
+      if (!p) return "<td></td>";
+      return '<td><span class="haie-dot" style="width:9px;height:9px;background:' + STRATE_COLORS[p.strate] + '"></span> ' + esc(p.sp ? p.sp.nom : "") + "</td>";
+    };
+    var html = ['<div class="table-responsive haie-fullplan-table"><table class="table table-sm haie-table mb-0"><thead><tr><th>Position</th><th>' +
+      (two ? "Rang 1" : "Espèce") + "</th>" + (two ? "<th>Rang 2 (+0,5 m)</th>" : "") + "</tr></thead><tbody>"];
+    keys.forEach(function (k) {
+      html.push("<tr><td>" + nf0.format(k) + " m</td>" + cell(byX[k][0]) + (two ? cell(byX[k][1]) : "") + "</tr>");
+    });
+    html.push("</tbody></table></div>");
+    $("#fullplan-body").innerHTML = html.join("");
+  }
+
+  // ------------------------------------------------------------------
+  // Rendu : budget
   // ------------------------------------------------------------------
   function defaultPrices() {
-    var p = {
+    return {
       plant: [1, 2],
       manchon: state.protection === "chevreuil" ? [1.2, 2] : [0.4, 1],
-      tuteur: state.protection === "chevreuil" ? [0.8, 1.5] : [0.2, 0.6],
+      bambou: state.protection === "chevreuil" ? [0.4, 1] : [0.2, 0.6],
       bache: state.rangs === 2 ? [1.2, 2] : [0.7, 1.2]
     };
-    return p;
   }
 
-  function renderBudget(counts) {
+  function renderBudget(plan) {
     var key = state.protection + "|" + state.rangs;
     if (!state.prices || state.prices.key !== key) {
       state.prices = { key: key, v: defaultPrices() };
     }
     var p = state.prices.v;
+    var planted = plan.counts.total;
     var lines = [
-      { k: "plant", label: "Plants (jeunes plants forestiers 40–90 cm)", qty: counts.total, unit: "plant" }
+      { k: "plant", label: "Plants (jeunes plants forestiers 40–90 cm), réserve comprise", qty: plan.ordered, unit: "plants" }
     ];
     if (state.protection !== "aucune") {
-      lines.push({ k: "manchon", label: state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)", qty: counts.total, unit: "pièce", verify: true });
-      lines.push({ k: "tuteur", label: state.protection === "chevreuil" ? "Tuteurs (piquet châtaignier)" : "Tuteurs (bambou)", qty: counts.total, unit: "pièce", verify: true });
+      lines.push({ k: "manchon", label: state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)", qty: planted, unit: "pièces" });
+      lines.push({ k: "bambou", label: "Bambous" + (state.protection === "chevreuil" ? " (150 cm)" : "") + ", 2 par plant (un de chaque côté du manchon)", qty: planted * 2, unit: "pièces" });
     }
     lines.push({
       k: "bache",
       label: "Bâche biodégradable amidon (" + (state.rangs === 2 ? "largeur 2 m" : "largeur 1,20 m") + ")",
       qty: Math.ceil(state.length),
-      unit: "ml",
-      verify: true
+      unit: "ml"
     });
 
     var tmin = 0, tmax = 0;
@@ -1135,7 +1467,7 @@
       var pr = p[l.k];
       tmin += pr[0] * l.qty;
       tmax += pr[1] * l.qty;
-      return "<tr><td>" + esc(l.label) + (l.verify ? ' <span class="haie-verify">prix à vérifier</span>' : "") + '</td><td class="text-end">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
+      return "<tr><td>" + esc(l.label) + ' <span class="haie-verify">prix à vérifier</span></td><td class="text-end">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
         '<td class="text-end"><input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="0" value="' + pr[0].toFixed(2) + '" aria-label="Prix mini">' +
         ' – <input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="1" value="' + pr[1].toFixed(2) + '" aria-label="Prix maxi"> €</td>' +
         '<td class="text-end">' + fmtRange(pr[0] * l.qty, pr[1] * l.qty) + "</td></tr>";
@@ -1147,7 +1479,7 @@
         var v = Number(inp.value);
         if (!isFinite(v) || v < 0) return;
         p[inp.getAttribute("data-price")][Number(inp.getAttribute("data-i"))] = v;
-        renderBudget(counts);
+        renderBudget(plan);
       });
     });
   }
@@ -1165,7 +1497,7 @@
     var inSeason = m >= 11 || m <= 3;
 
     var phases = [
-      { from: 0, to: 1, color: "#b08a5a", when: "Sept. – oct. " + Y, what: "Préparation du sol : décompactage, travail superficiel, pose de la bâche ou du paillage." },
+      { from: 0, to: 1, color: "#b08a5a", when: "Sept. – oct. " + Y, what: "Préparation du sol : décompactage, travail superficiel, apport de matière organique, pose de la bâche ou du paillage." },
       { from: 2, to: 6, color: "#1f6b3b", when: "Nov. " + Y + " – mars " + (Y + 1), what: "Plantation, hors période de gel et sur sol ressuyé." },
       { from: 6, to: 9, color: "#69a77b", when: "Mars – juin " + (Y + 1), what: "Reprise racinaire et débourrement." },
       { from: 9, to: 12, color: "#c9a24f", when: "Juin – sept. " + (Y + 1), what: "Croissance : surveiller la sécheresse et dégager l’herbe autour des plants." },
@@ -1220,43 +1552,26 @@
     }, 0);
   }
 
-  function renderFacts() {
-    var counts = countPlants(buildPattern(), state.length);
+  function renderFacts(plan) {
     var facts = [
       ["Longueur", fmtLength(state.length)],
       ["Rangs", state.rangs === 2 ? "Double" : "Simple"],
-      ["Plants", nf0.format(counts.total)]
+      ["Plants à planter", nf0.format(plan.counts.total)],
+      ["À commander", nf0.format(plan.ordered)]
     ];
     if (state.profile) facts.push(["Altitude", nf0.format((state.profile.min + state.profile.max) / 2) + " m"]);
     $("#facts").innerHTML = facts.map(function (f) { return "<div><dt>" + f[0] + "</dt><dd>" + f[1] + "</dd></div>"; }).join("");
   }
 
   function renderPlan() {
-    var pattern = buildPattern();
-    var counts = countPlants(pattern, state.length);
-    renderFacts();
-    renderScheme(pattern, counts);
-    renderSpecies(counts);
-    renderBudget(counts);
-    updateMailLink(counts);
-  }
-
-  function updateMailLink(counts) {
-    var vocs = state.vocations.map(function (v) { return VOC_LABELS[v]; }).join(", ");
-    var lines = [
-      "Bonjour,",
-      "",
-      "Voici mon projet de haie préparé avec le calculateur Vraie Forêt :",
-      "- Longueur : " + fmtLength(state.length).replace(/ /g, " "),
-      "- " + (state.rangs === 2 ? "Double rang" : "Simple rang") + ", environ " + counts.total + " plants",
-      "- Vocation : " + vocs,
-      "- " + PROTECTION_LABELS[state.protection]
-    ];
-    if (state.soil) lines.push("- Sol estimé : " + state.soil.cls.fr + (state.soil.ph != null ? ", pH " + state.soil.ph.toFixed(1) : ""));
-    lines.push("", "Lien vers le projet : " + location.href, "", "Commune / adresse : ", "Mes questions : ", "");
-    $("#btn-mail").href = "mailto:vraie.foret@gmail.com?subject=" +
-      encodeURIComponent("Projet de haie – " + fmtLength(state.length).replace(/ /g, " ")) +
-      "&body=" + encodeURIComponent(lines.join("\n"));
+    var plan = computePlan();
+    lastPlan = plan;
+    renderFacts(plan);
+    renderSpecies(plan);
+    renderScheme(plan);
+    renderBudget(plan);
+    renderWetNote();
+    updateHash();
   }
 
   function renderResult() {
@@ -1298,6 +1613,9 @@
     initSearch();
     initNav();
     initManualSoil();
+    $("#fullplan").addEventListener("toggle", function () {
+      if ($("#fullplan").open && lastPlan) renderFullPlan(lastPlan);
+    });
     updateDrawUi();
     restoreFromHash();
   }
