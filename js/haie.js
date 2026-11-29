@@ -130,6 +130,7 @@
     profilePromise: null,
     selected: null,      // null = sélection automatique ; sinon { H: [ids], M: [ids], A: [ids] }
     selectedFor: null,   // options (rangs + vocations) pour lesquelles la sélection a été faite
+    expanded: {},        // strates dont les autres espèces possibles sont dépliées
     prices: null
   };
 
@@ -818,14 +819,14 @@
     if (!s && !state.soilError) {
       status.className = "haie-status";
       status.textContent = "Analyse du sol en cours (SoilGrids)…";
-      tri.innerHTML = triangleSvg(null);
+      tri.innerHTML = "";
       det.innerHTML = "";
       return;
     }
     if (!s) {
       status.className = "haie-status is-error";
       status.textContent = state.soilError + " Indiquez votre texture ci-dessous si vous la connaissez ; en attendant, les espèces sont classées sans tenir compte du sol.";
-      tri.innerHTML = triangleSvg(null);
+      tri.innerHTML = "";
       det.innerHTML = "";
       $("#soil-manual").open = true;
       updateManualSum();
@@ -897,11 +898,13 @@
       }
       // Petit écart d'arrondi : on ramène le total à 100 %
       state.manualTex = { sand: v[0] / total * 100, silt: v[1] / total * 100, clay: v[2] / total * 100 };
+      state.selected = null; // nouvelle texture : on repart de la sélection recommandée
       renderSoil();
       renderPlan();
     });
     $("#btn-manual-reset").addEventListener("click", function () {
       state.manualTex = null;
+      state.selected = null;
       renderSoil();
       renderPlan();
     });
@@ -1082,9 +1085,9 @@
   // Adaptation des espèces au sol et au projet
   // ------------------------------------------------------------------
   var LEVELS = [
-    { label: "Déconseillée", color: "#c0392b" },
-    { label: "Peu adaptée", color: "#e67e22" },
-    { label: "Possible", color: "#d4ac0d" },
+    { label: "Déconseillée", color: "#c0392b", text: "#a93226" },
+    { label: "Peu adaptée", color: "#e67e22", text: "#b35c0f" },
+    { label: "Possible", color: "#d4ac0d", text: "#8a6d00" },
     { label: "Adaptée", color: "#7cb342" },
     { label: "Très adaptée", color: "#1e8449" }
   ];
@@ -1261,14 +1264,11 @@
         (plan.ctx.ph ? ", pH " + (plan.ctx.ph === "neutre" ? "neutre" : plan.ctx.ph) : "") + ". "
       : "Données de sol non disponibles : le classement ne tient compte que de votre projet. ";
     intro += "<strong>" + nf0.format(plan.counts.total) + " plants à planter</strong> (1 plant par mètre" +
-      (state.rangs === 2 ? " et par rang" : "") + "), soit <strong>" + nf0.format(plan.ordered) +
-      " plants à commander</strong> : les " + nf0.format(plan.ordered - plan.counts.total) +
-      " plants en plus arrondissent la commande et assurent au moins " + MIN_PER_SPECIES +
-      " plants par espèce. Ils servent de réserve sur le chantier (mesures fausses, espacement décalé, plants cassés, regarnissage).";
+      (state.rangs === 2 ? " et par rang" : "") + "). La commande arrondie est donnée en fin de liste.";
     $("#species-intro").innerHTML = intro;
 
-    $("#adapt-legend").innerHTML = LEVELS.slice().reverse().map(function (l) {
-      return '<span><span class="haie-adapt-dot" style="background:' + l.color + '"></span>' + l.label + "</span>";
+    $("#adapt-legend").innerHTML = '<span class="haie-adapt-title">Adaptation&nbsp;:</span>' + LEVELS.slice().reverse().map(function (l) {
+      return '<span><span class="haie-adapt-bar" style="background:' + l.color + '"></span>' + l.label + "</span>";
     }).join("");
 
     var byId = {};
@@ -1282,10 +1282,18 @@
       var warn = chosen && per < MIN_PER_SPECIES
         ? ' <span class="haie-group-warn">moins de ' + MIN_PER_SPECIES + " plants par espèce : commande arrondie à " + MIN_PER_SPECIES + "</span>"
         : "";
-      html.push('<tr class="haie-group"><th colspan="6">' + STRATE_TITLES[s] + ' <span class="haie-group-meta">' +
+      html.push('<tr class="haie-group"><th colspan="4">' + STRATE_TITLES[s] + ' <span class="haie-group-meta">' +
         nf0.format(plan.counts[s]) + " plants · " + chosen + " espèce" + (chosen > 1 ? "s" : "") + " choisie" + (chosen > 1 ? "s" : "") + "</span>" + warn + "</th></tr>");
 
-      plan.ranked[s].forEach(function (r) {
+      // Espèces retenues d'abord, puis les autres (repliées), chacune dans l'ordre d'adaptation
+      var selRanked = plan.ranked[s].filter(function (r) { return byId[r.sp.id]; });
+      var others = plan.ranked[s].filter(function (r) { return !byId[r.sp.id]; });
+      var open = !!state.expanded[s];
+      selRanked.concat(others).forEach(function (r, idx) {
+        if (idx === selRanked.length && others.length) {
+          html.push('<tr class="haie-more"><td colspan="4"><button type="button" class="haie-more-btn" data-strate="' + s + '" aria-expanded="' + open + '">' +
+            (open ? "Masquer les autres espèces possibles ▴" : "Voir les " + others.length + " autres espèces possibles ▾") + "</button></td></tr>");
+        }
         var sp = r.sp, row = byId[sp.id], isSel = !!row;
         var lv = LEVELS[r.level];
         var lockLast = isSel && chosen <= 1;
@@ -1298,23 +1306,42 @@
         if (sp.epine) tags.push('<span class="haie-tag">Épineuse</span>');
         if (sp.frais) tags.push('<span class="haie-tag">Sol frais</span>');
         var title = r.reasons.length ? r.reasons.join(" ; ") : "Adaptée à votre sol et à vos vocations";
-        html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '">' +
+        html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '" style="--c:' + lv.color + '" title="' + esc(lv.label + " : " + title) + '"' + (!isSel && !open ? " hidden" : "") + ">" +
           '<td class="haie-col-check"><input type="checkbox" class="form-check-input" data-species="' + sp.id + '"' +
             (isSel ? " checked" : "") + (lockLast || full ? " disabled" : "") +
             ' aria-label="Choisir ' + esc(sp.nom) + '"' +
             (lockLast ? ' title="Gardez au moins une espèce dans cette strate"' : full ? ' title="Autant d’espèces que de plants dans cette strate"' : "") + "></td>" +
           "<td><strong>" + esc(sp.nom) + '</strong> <span class="latin">' + esc(sp.latin) + "</span>" +
             '<div class="small text-muted">' + esc(sp.note) + "</div>" +
-            (sp.warn ? '<div class="small haie-warn">' + esc(sp.warn) + "</div>" : "") + "</td>" +
-          '<td><span class="haie-adapt" style="--c:' + lv.color + '" title="' + esc(title) + '">' + lv.label + "</span>" +
-            (r.level < 3 && r.reasons.length ? '<div class="small text-muted haie-adapt-why">' + esc(r.reasons[0]) + "</div>" : "") + "</td>" +
+            (sp.warn ? '<div class="small haie-warn">' + esc(sp.warn) + "</div>" : "") +
+            (r.level < 3 && r.reasons.length && r.reasons[0] !== sp.warn ? '<div class="small haie-adapt-why" style="color:' + (lv.text || lv.color) + '">' + esc(lv.label + " : " + r.reasons[0]) + "</div>" : "") + "</td>" +
           '<td class="text-end">' + (isSel ? "<strong>" + row.planted + "</strong>" : "—") + "</td>" +
-          '<td class="text-end">' + (isSel ? "<strong>" + row.ordered + "</strong>" : "—") + "</td>" +
           "<td>" + tags.join("") + "</td>" +
           "</tr>");
       });
     });
     $("#species-body").innerHTML = html.join("");
+
+    // Fin de la recommandation : total et commande arrondie
+    var reserve = plan.ordered - plan.counts.total;
+    var detail = plan.rows.filter(function (r) { return r.ordered > 0; }).map(function (r) {
+      return "<li>" + esc(r.sp.nom) + "&nbsp;: <strong>" + r.ordered + "</strong></li>";
+    }).join("");
+    $("#species-foot").innerHTML =
+      '<tr class="haie-total"><th colspan="2">Total à planter</th><th class="text-end">' + nf0.format(plan.counts.total) + "</th><th></th></tr>" +
+      '<tr class="haie-order"><td colspan="4">' +
+        "<p class=\"mb-1\"><strong>Commande arrondie&nbsp;: " + nf0.format(plan.ordered) + " plants</strong>, soit " + nf0.format(reserve) +
+        " plant" + (reserve > 1 ? "s" : "") + " de réserve. Le total est arrondi à la dizaine, avec au moins " + MIN_PER_SPECIES +
+        " plants par espèce&nbsp;; la réserve sert sur le chantier (mesures fausses, espacement décalé, plants cassés, regarnissage).</p>" +
+        '<ul class="haie-order-list">' + detail + "</ul></td></tr>";
+
+    $all("#species-body .haie-more-btn").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var s = b.getAttribute("data-strate");
+        state.expanded[s] = !state.expanded[s];
+        renderSpecies(plan);
+      });
+    });
 
     $all("#species-body input[data-species]").forEach(function (cb) {
       cb.addEventListener("change", function () {
