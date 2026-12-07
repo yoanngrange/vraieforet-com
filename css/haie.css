@@ -557,7 +557,7 @@
   white-space: nowrap;
 }
 
-.haie-budget input {
+.haie-budget input[type="number"] {
   width: 4.2rem;
   display: inline-block;
   text-align: right;
@@ -573,6 +573,14 @@
   background: #fff3cd;
   color: #8a5a00;
   white-space: nowrap;
+}
+
+.haie-budget-service.is-off td:not(:first-child) {
+  color: #adb5bd;
+}
+
+.haie-budget-service .form-check-input {
+  cursor: pointer;
 }
 
 .haie-budget td {

@@ -122,6 +122,7 @@
     length: 0,
     rangs: 1,
     vocations: [],
+    vrfService: false,   // option « prestation Vraie Forêt » du budget
     protection: "aucune",
     soil: null,          // données SoilGrids { sand, silt, clay, ph, soc, cfvo }
     soilError: null,
@@ -1483,6 +1484,9 @@
     };
   }
 
+  // Prestation complète Vraie Forêt, par plant planté (option du budget)
+  var VRF_SERVICE_PRICE = 8.40;
+
   function renderBudget(plan) {
     var key = state.protection + "|" + state.rangs;
     if (!state.prices || state.prices.key !== key) {
@@ -1505,6 +1509,14 @@
     });
 
     var tmin = 0, tmax = 0;
+    var vrfQty = planted, vrfTotal = VRF_SERVICE_PRICE * vrfQty;
+    if (state.vrfService) { tmin += vrfTotal; tmax += vrfTotal; }
+    var vrfRow = '<tr class="haie-budget-service' + (state.vrfService ? "" : " is-off") + '"><td><label class="form-check mb-0">' +
+      '<input type="checkbox" class="form-check-input" id="budget-vrf"' + (state.vrfService ? " checked" : "") + "> " +
+      '<span class="form-check-label">Achats, logistique, plantation et suivi (3 ans) par Vraie Forêt <span class="text-muted">(optionnel)</span></span></label></td>' +
+      '<td class="text-end">' + nf0.format(vrfQty) + " plants</td>" +
+      '<td class="text-end">' + VRF_SERVICE_PRICE.toFixed(2).replace(".", ",") + " € / plant</td>" +
+      '<td class="text-end">' + (state.vrfService ? fmtRange(vrfTotal, vrfTotal) : "—") + "</td></tr>";
     $("#budget-body").innerHTML = lines.map(function (l) {
       var pr = p[l.k];
       tmin += pr[0] * l.qty;
@@ -1513,8 +1525,13 @@
         '<td class="text-end"><input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="0" value="' + pr[0].toFixed(2) + '" aria-label="Prix mini">' +
         ' – <input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="1" value="' + pr[1].toFixed(2) + '" aria-label="Prix maxi"> €</td>' +
         '<td class="text-end">' + fmtRange(pr[0] * l.qty, pr[1] * l.qty) + "</td></tr>";
-    }).join("");
+    }).join("") + vrfRow;
     $("#budget-total").textContent = fmtRange(tmin, tmax);
+
+    $("#budget-vrf").addEventListener("change", function (e) {
+      state.vrfService = e.target.checked;
+      renderBudget(plan);
+    });
 
     $all("#budget-body input[data-price]").forEach(function (inp) {
       inp.addEventListener("change", function () {
