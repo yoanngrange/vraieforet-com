@@ -4,7 +4,8 @@
  * strate : "H" haut-jet (arbre de haut jet), "M" moyen-jet (cépée / petit arbre), "A" arbuste
  * tex    : textures tolérées — "S" sol léger (sableux), "L" sol équilibré (limoneux), "A" sol lourd (argileux)
  * ph     : pH tolérés — "acide", "neutre", "calcaire"
- * voc    : vocations — defensive, ombre, brisevent, productive, mellifere
+ * voc    : vocations — defensive, ombre, brisevent, productive, mellifere,
+ *          erosion (racines puissantes, traçantes ou drageonnantes qui tiennent le sol)
  * persist: feuillage persistant (reste vert l'hiver)
  * marc   : feuillage marcescent (feuilles sèches qui restent l'hiver)
  * epine  : espèce épineuse ou piquante
@@ -12,9 +13,11 @@
  * humide : a besoin d'un sol frais à humide (déconseillée en sol sain ou sec)
  * fleur  : mois de floraison (1 = janvier), pour l'étalement mellifère
  * sec    : supporte bien la sécheresse (climat plus sec, anticipation du dérèglement climatique)
- * adulte : [hauteur, envergure] en mètres vers 20-25 ans, en port libre (pour le rendu de face)
- * forme  : port pour le rendu — rond, ovale, colonne, conique, cepee, buisson
+ * adulte : [hauteur, envergure] en mètres vers 20-25 ans, en port libre (indicatif, non affiché)
+ * forme  : port — rond, ovale, colonne, conique, cepee, buisson (non affiché)
  * warn   : point de vigilance affiché à l'utilisateur
+ *
+ * pH : un sol légèrement acide (5,5–6,5) accepte aussi les espèces marquées "acide" (voir haie.js).
  *
  * Les tolérances sont indicatives : elles servent à proposer une première sélection,
  * pas à remplacer une visite de terrain.
@@ -48,7 +51,7 @@ window.HAIE_ESPECES = [
   { id: "chataignier", adulte: [14, 10], forme: "rond", nom: "Châtaignier", latin: "Castanea sativa", strate: "H",
     tex: ["S", "L"], ph: ["acide"],
     voc: ["ombre", "productive", "mellifere"], fleur: [6, 7],
-    note: "Calcifuge. Châtaignes, piquets imputrescibles, miellée d'été." },
+    note: "Évite le calcaire, à l'aise en sol acide à légèrement acide. Châtaignes, piquets imputrescibles, miellée d'été." },
   { id: "tilleul", adulte: [14, 9], forme: "rond", nom: "Tilleul à petites feuilles", latin: "Tilia cordata", strate: "H",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
     voc: ["ombre", "brisevent", "mellifere"], fleur: [6, 7],
@@ -88,16 +91,16 @@ window.HAIE_ESPECES = [
     warn: "Touché par la chalarose : à planter en petite proportion." },
   { id: "orme", adulte: [12, 7], forme: "ovale", nom: "Orme champêtre", latin: "Ulmus minor", strate: "H",
     tex: ["L", "A"], ph: ["neutre", "calcaire"], frais: true,
-    voc: ["brisevent", "ombre"], fleur: [2, 3],
+    voc: ["brisevent", "ombre", "erosion"], fleur: [2, 3],
     note: "Essence historique du bocage, drageonne.",
     warn: "Sensible à la graphiose : souvent conduit en cépée ou en haie basse." },
   { id: "aulne", adulte: [15, 7], forme: "conique", nom: "Aulne glutineux", latin: "Alnus glutinosa", strate: "H",
     tex: ["L", "A"], ph: ["acide", "neutre"], frais: true, humide: true,
-    voc: ["brisevent", "ombre"], fleur: [2, 3],
+    voc: ["brisevent", "ombre", "erosion"], fleur: [2, 3],
     note: "Fixe l'azote. Bords de fossé et de cours d'eau." },
   { id: "saule-blanc", adulte: [15, 10], forme: "rond", nom: "Saule blanc", latin: "Salix alba", strate: "H",
     tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true, humide: true,
-    voc: ["brisevent", "productive", "mellifere"], fleur: [3, 4],
+    voc: ["brisevent", "productive", "mellifere", "erosion"], fleur: [3, 4],
     note: "Conduite en têtard, bois de chauffage, berges." },
   { id: "peuplier-noir", adulte: [22, 8], forme: "colonne", nom: "Peuplier noir", latin: "Populus nigra", strate: "H",
     tex: ["L", "A"], ph: ["neutre", "calcaire"], frais: true, humide: true,
@@ -106,13 +109,37 @@ window.HAIE_ESPECES = [
 
   { id: "chene-vert", adulte: [10, 8], forme: "rond", sec: true, nom: "Chêne vert", latin: "Quercus ilex", strate: "H",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
-    voc: ["ombre", "brisevent", "productive"], persist: true, fleur: [4, 5],
+    voc: ["ombre", "brisevent", "productive", "erosion"], persist: true, fleur: [4, 5],
     note: "Persistant, très résistant à la sécheresse et au vent." },
   { id: "chene-liege", adulte: [10, 8], forme: "rond", sec: true, nom: "Chêne-liège", latin: "Quercus suber", strate: "H",
     tex: ["S", "L"], ph: ["acide"],
     voc: ["ombre", "brisevent", "productive"], persist: true, fleur: [4, 5],
     note: "Persistant, liège récoltable, sols sableux et acides.",
     warn: "Craint les grands froids (en dessous de −10 °C) : réservé aux zones à hivers doux." },
+
+  // ---------- Résineux ----------
+  { id: "cedre-atlas", adulte: [18, 9], forme: "conique", sec: true, nom: "Cèdre de l'Atlas", latin: "Cedrus atlantica", strate: "H",
+    tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
+    voc: ["ombre", "brisevent", "productive", "erosion"], persist: true, fleur: [9, 10],
+    note: "Persistant, très résistant à la sécheresse, enracinement profond et puissant, bois durable.",
+    warn: "Devient très grand : à placer loin des bâtiments et des réseaux." },
+  { id: "pin-maritime", adulte: [18, 7], forme: "conique", sec: true, nom: "Pin maritime", latin: "Pinus pinaster", strate: "H",
+    tex: ["S", "L"], ph: ["acide", "neutre"],
+    voc: ["brisevent", "productive", "erosion"], persist: true, fleur: [4, 5],
+    note: "Pin de l'Atlantique : supporte le vent, les embruns et les sables pauvres, a servi à fixer les dunes. Bois, résine. Évite le calcaire." },
+  { id: "pin-parasol", adulte: [12, 10], forme: "rond", sec: true, nom: "Pin parasol", latin: "Pinus pinea", strate: "H",
+    tex: ["S", "L"], ph: ["acide", "neutre", "calcaire"],
+    voc: ["ombre", "productive", "brisevent", "erosion"], persist: true, fleur: [4, 5],
+    note: "Pignons comestibles, ombre large, grandes racines traçantes qui tiennent le sol, très sobre en eau." },
+  { id: "epicea", adulte: [18, 6], forme: "conique", nom: "Épicéa commun", latin: "Picea abies", strate: "H",
+    tex: ["L", "A"], ph: ["acide", "neutre"], frais: true,
+    voc: ["brisevent", "productive", "erosion"], persist: true, fleur: [5],
+    note: "Écran persistant dense jusqu'au sol, enracinement traçant qui couvre la surface.",
+    warn: "Souffre des étés secs en plaine (et des scolytes qui en profitent) : sol frais, en petite proportion." },
+  { id: "meleze", adulte: [18, 7], forme: "conique", nom: "Mélèze", latin: "Larix decidua", strate: "H",
+    tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
+    voc: ["ombre", "productive", "erosion"], fleur: [3, 4],
+    note: "Résineux qui perd ses aiguilles l'hiver (lumière en hiver), bois naturellement imputrescible, enracinement profond. En plaine, le mélèze hybride est souvent plus vigoureux." },
 
   // ---------- Moyens-jets (cépées, petits arbres) ----------
   { id: "charme", adulte: [10, 6], forme: "cepee", nom: "Charme", latin: "Carpinus betulus", strate: "M",
@@ -158,7 +185,7 @@ window.HAIE_ESPECES = [
     note: "Grappes de fleurs blanches, fruits pour les oiseaux, sols frais." },
   { id: "tremble", adulte: [14, 6], forme: "ovale", nom: "Tremble", latin: "Populus tremula", strate: "M",
     tex: ["S", "L", "A"], ph: ["acide", "neutre"], frais: true,
-    voc: ["brisevent"], fleur: [3],
+    voc: ["brisevent", "erosion"], fleur: [3],
     note: "Pionnier à croissance rapide, drageonne." },
   { id: "bouleau", adulte: [14, 6], forme: "ovale", nom: "Bouleau verruqueux", latin: "Betula pendula", strate: "M",
     tex: ["S", "L"], ph: ["acide"],
@@ -197,8 +224,8 @@ window.HAIE_ESPECES = [
     note: "Floraison rose spectaculaire sur le bois nu, sols secs." },
   { id: "figuier", adulte: [5, 6], forme: "rond", sec: true, nom: "Figuier", latin: "Ficus carica", strate: "M",
     tex: ["S", "L", "A"], ph: ["neutre", "calcaire"],
-    voc: ["productive", "ombre"], fleur: [6],
-    note: "Figues, supporte bien la chaleur et la sécheresse une fois installé." },
+    voc: ["productive", "ombre", "erosion"], fleur: [6],
+    note: "Figues, racines traçantes vigoureuses qui tiennent les talus, supporte la chaleur et la sécheresse." },
   { id: "amandier", adulte: [6, 5], forme: "rond", sec: true, nom: "Amandier", latin: "Prunus dulcis", strate: "M",
     tex: ["S", "L"], ph: ["neutre", "calcaire"],
     voc: ["productive", "mellifere"], fleur: [2, 3],
@@ -216,7 +243,7 @@ window.HAIE_ESPECES = [
     note: "Plus forestière que la monogyne, supporte la mi-ombre." },
   { id: "prunellier", adulte: [3, 3], forme: "buisson", sec: true, nom: "Prunellier", latin: "Prunus spinosa", strate: "A",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
-    voc: ["defensive", "mellifere", "productive"], epine: true, fleur: [3, 4],
+    voc: ["defensive", "mellifere", "productive", "erosion"], epine: true, fleur: [3, 4],
     note: "Très épineux, drageonne, prunelles. Floraison précoce." },
   { id: "eglantier", adulte: [2.5, 2.5], forme: "buisson", sec: true, nom: "Églantier", latin: "Rosa canina", strate: "A",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
@@ -228,7 +255,7 @@ window.HAIE_ESPECES = [
     note: "Rosier rampant à fleurs blanches, garnit le pied de haie." },
   { id: "ajonc", adulte: [2, 2], forme: "buisson", sec: true, nom: "Ajonc d'Europe", latin: "Ulex europaeus", strate: "A",
     tex: ["S", "L"], ph: ["acide"],
-    voc: ["defensive", "brisevent", "mellifere"], persist: true, epine: true, fleur: [2, 3, 4, 5],
+    voc: ["defensive", "brisevent", "mellifere", "erosion"], persist: true, epine: true, fleur: [2, 3, 4, 5],
     note: "Très piquant, fixe l'azote. Sols acides." },
   { id: "genevrier", adulte: [3, 1.5], forme: "conique", sec: true, nom: "Genévrier commun", latin: "Juniperus communis", strate: "A",
     tex: ["S", "L"], ph: ["acide", "neutre", "calcaire"],
@@ -236,11 +263,11 @@ window.HAIE_ESPECES = [
     note: "Persistant et piquant, croissance lente, sols pauvres." },
   { id: "noisetier", adulte: [5, 4], forme: "buisson", nom: "Noisetier", latin: "Corylus avellana", strate: "A",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
-    voc: ["productive", "brisevent", "mellifere"], fleur: [1, 2],
+    voc: ["productive", "brisevent", "mellifere", "erosion"], fleur: [1, 2],
     note: "Noisettes, perches, pollen de fin d'hiver." },
   { id: "cornouiller-sanguin", adulte: [3.5, 3], forme: "buisson", nom: "Cornouiller sanguin", latin: "Cornus sanguinea", strate: "A",
     tex: ["L", "A"], ph: ["neutre", "calcaire"], frais: true,
-    voc: ["mellifere", "brisevent"], fleur: [5, 6],
+    voc: ["mellifere", "brisevent", "erosion"], fleur: [5, 6],
     note: "Rameaux rouges l'hiver, drageonne et densifie le pied de haie." },
   { id: "cornouiller-male", adulte: [4, 4], forme: "buisson", sec: true, nom: "Cornouiller mâle", latin: "Cornus mas", strate: "A",
     tex: ["S", "L", "A"], ph: ["neutre", "calcaire"],
@@ -264,7 +291,7 @@ window.HAIE_ESPECES = [
     note: "Fleurs et baies (sirops, confitures), croissance rapide." },
   { id: "troene", adulte: [3, 2.5], forme: "buisson", sec: true, nom: "Troène commun", latin: "Ligustrum vulgare", strate: "A",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
-    voc: ["brisevent", "mellifere"], persist: true, fleur: [6, 7],
+    voc: ["brisevent", "mellifere", "erosion"], persist: true, fleur: [6, 7],
     note: "Semi-persistant, garde un écran l'hiver, floraison estivale." },
   { id: "camerisier", adulte: [2.5, 2], forme: "buisson", nom: "Camérisier à balais", latin: "Lonicera xylosteum", strate: "A",
     tex: ["L", "A"], ph: ["neutre", "calcaire"],
@@ -284,7 +311,7 @@ window.HAIE_ESPECES = [
     note: "Rameaux terminés en épine, sols calcaires." },
   { id: "genet", adulte: [2, 2], forme: "buisson", sec: true, nom: "Genêt à balais", latin: "Cytisus scoparius", strate: "A",
     tex: ["S"], ph: ["acide"],
-    voc: ["mellifere", "brisevent"], fleur: [4, 5, 6],
+    voc: ["mellifere", "brisevent", "erosion"], fleur: [4, 5, 6],
     note: "Sols sableux et acides, fixe l'azote, tiges vertes l'hiver." },
   { id: "neflier", adulte: [4, 4], forme: "buisson", nom: "Néflier", latin: "Mespilus germanica", strate: "A",
     tex: ["S", "L"], ph: ["acide", "neutre"],
@@ -304,19 +331,19 @@ window.HAIE_ESPECES = [
     note: "Framboises, drageonne vite en lisière." },
   { id: "saule-roux", adulte: [5, 4], forme: "buisson", nom: "Saule roux", latin: "Salix atrocinerea", strate: "A",
     tex: ["L", "A"], ph: ["acide", "neutre"], frais: true, humide: true,
-    voc: ["mellifere", "brisevent"], fleur: [2, 3, 4],
+    voc: ["mellifere", "brisevent", "erosion"], fleur: [2, 3, 4],
     note: "Pour les zones humides et bords de fossé." },
   { id: "saule-cendre", adulte: [4, 4], forme: "buisson", nom: "Saule cendré", latin: "Salix cinerea", strate: "A",
     tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true, humide: true,
-    voc: ["mellifere", "brisevent"], fleur: [3, 4],
+    voc: ["mellifere", "brisevent", "erosion"], fleur: [3, 4],
     note: "Saule buissonnant des sols engorgés." },
   { id: "saule-osier", adulte: [5, 3], forme: "buisson", nom: "Saule des vanniers", latin: "Salix viminalis", strate: "A",
     tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true, humide: true,
-    voc: ["productive", "brisevent", "mellifere"], fleur: [3, 4],
+    voc: ["productive", "brisevent", "mellifere", "erosion"], fleur: [3, 4],
     note: "Osier pour la vannerie et le plessage, pousse très vite." },
   { id: "argousier", adulte: [4, 3], forme: "buisson", sec: true, nom: "Argousier", latin: "Hippophae rhamnoides", strate: "A",
     tex: ["S", "L"], ph: ["neutre", "calcaire"], argent: true,
-    voc: ["defensive", "productive", "brisevent"], epine: true, fleur: [3, 4],
+    voc: ["defensive", "productive", "brisevent", "erosion"], epine: true, fleur: [3, 4],
     note: "Épineux au feuillage argenté, baies très riches en vitamine C, fixe l'azote." },
   { id: "laurier-tin", adulte: [3, 2.5], forme: "buisson", sec: true, nom: "Laurier-tin", latin: "Viburnum tinus", strate: "A",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],

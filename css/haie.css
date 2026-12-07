@@ -233,7 +233,8 @@
 @media (min-width: 768px) {
   .haie-choices-2 { grid-template-columns: repeat(2, 1fr); }
   .haie-choices-3 { grid-template-columns: repeat(3, 1fr); }
-  .haie-choices-5 { grid-template-columns: repeat(3, 1fr); }
+  .haie-choices-5,
+  .haie-choices-6 { grid-template-columns: repeat(3, 1fr); }
 }
 
 @media (min-width: 1200px) {
@@ -850,36 +851,6 @@
   margin: 1.5rem 0 0.75rem;
 }
 
-.haie-front {
-  display: grid;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-@media (min-width: 768px) {
-  .haie-front {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  }
-}
-
-.haie-front-svg svg {
-  width: 100%;
-  height: auto;
-  max-height: 640px;
-  display: block;
-  border-radius: 0.5rem;
-}
-
-.haie-front .fv-tick {
-  font-size: 11px;
-  fill: #6c757d;
-}
-
-.haie-front .fv-meter {
-  font-size: 11px;
-  fill: #f3ece2;
-}
-
 .haie-tag.is-dry {
   background: #fbf1dc;
   color: #8a5a00;
@@ -997,7 +968,6 @@
   .haie-profile,
   .haie-scheme,
   .haie-calendar,
-  .haie-front,
   .haie-facts,
   .haie-table tr {
     break-inside: avoid;
