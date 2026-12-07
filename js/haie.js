@@ -547,46 +547,132 @@
     return pts[0];
   }
 
-  function fetchSoil(key) {
-    var mp = midPoint(state.points);
-    var url = "https://rest.isric.org/soilgrids/v2.0/properties/query?lon=" + mp.lng.toFixed(5) + "&lat=" + mp.lat.toFixed(5) +
-      "&property=clay&property=sand&property=silt&property=phh2o&property=soc&property=cfvo" +
-      "&depth=0-5cm&depth=5-15cm&depth=15-30cm&value=mean";
+  // ------------------------------------------------------------------
+  // Sol : SoilGrids (ISRIC)
+  // 1. Service cartographique WMS (maps.isric.org, GetFeatureInfo) : rapide et très disponible,
+  //    une requête par propriété et par profondeur, lancées en parallèle.
+  // 2. Repli sur l'API REST (rest.isric.org), plus complète mais souvent saturée.
+  // Résultat mis en cache dans le navigateur ; si le milieu du tracé n'a pas de donnée
+  // (bâti, eau), on essaie le début puis la fin du tracé.
+  // ------------------------------------------------------------------
+  var SOIL_PROPS = ["clay", "sand", "silt", "phh2o", "soc", "cfvo"];
+  var SOIL_DEPTHS = { "0-5cm": 5, "5-15cm": 10, "15-30cm": 15 };
+  var SOIL_CACHE_KEY = "vraieforet.haie.soil.v1";
 
-    function attempt(n) {
-      return fetchJson(url, 40000).catch(function (e) {
-        if (n > 0) return wait(2500).then(function () { return attempt(n - 1); });
-        throw e;
+  // Moyenne pondérée 0–30 cm ; toutes ces couches SoilGrids sont stockées ×10
+  function soilFromLayers(layers) {
+    var out = {};
+    SOIL_PROPS.forEach(function (prop) {
+      var total = 0, w = 0;
+      Object.keys(SOIL_DEPTHS).forEach(function (d) {
+        var v = layers[prop] && layers[prop][d];
+        if (v === null || v === undefined || !isFinite(v)) return;
+        total += v * SOIL_DEPTHS[d];
+        w += SOIL_DEPTHS[d];
+      });
+      out[prop] = w ? total / w / 10 : null;
+    });
+    if (out.clay == null || out.sand == null || out.silt == null || out.clay + out.sand + out.silt <= 0) {
+      throw new Error("nodata");
+    }
+    var tot = out.clay + out.sand + out.silt;
+    return {
+      sand: out.sand / tot * 100,
+      silt: out.silt / tot * 100,
+      clay: out.clay / tot * 100,
+      ph: out.phh2o,
+      soc: out.soc,
+      cfvo: out.cfvo
+    };
+  }
+
+  function soilWmsValue(prop, depth, pt) {
+    var layer = prop + "_" + depth + "_mean", d = 0.001;
+    var url = "https://maps.isric.org/mapserv?map=/map/" + prop + ".map&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo" +
+      "&LAYERS=" + layer + "&QUERY_LAYERS=" + layer + "&STYLES=&CRS=EPSG:4326" +
+      "&BBOX=" + [pt.lat - d, pt.lng - d, pt.lat + d, pt.lng + d].map(function (v) { return v.toFixed(5); }).join(",") +
+      "&WIDTH=3&HEIGHT=3&I=1&J=1&INFO_FORMAT=application/geo%2Bjson";
+    return fetchJson(url, 15000).then(function (data) {
+      var f = data && data.features && data.features[0];
+      var v = f && f.properties ? Number(f.properties.pixel_value) : NaN;
+      // 0 = pas de donnée (bâti, eau) pour la texture ; le pH ne vaut jamais 0
+      if (!isFinite(v)) return null;
+      if (prop === "cfvo") return v >= 0 ? v : null; // 0 = pas de cailloux
+      return v > 0 ? v : null;
+    });
+  }
+
+  function soilViaWms(pt) {
+    var jobs = [], layers = {};
+    SOIL_PROPS.forEach(function (prop) {
+      layers[prop] = {};
+      Object.keys(SOIL_DEPTHS).forEach(function (depth) {
+        jobs.push(soilWmsValue(prop, depth, pt).then(function (v) { layers[prop][depth] = v; }, function () {
+          layers[prop][depth] = null;
+        }));
+      });
+    });
+    return Promise.all(jobs).then(function () {
+      // Aucune réponse du tout : panne du service (et non absence de donnée)
+      var any = SOIL_PROPS.some(function (p) { return Object.keys(layers[p]).some(function (d) { return layers[p][d] != null; }); });
+      if (!any) throw new Error("down");
+      return soilFromLayers(layers);
+    });
+  }
+
+  function soilViaRest(pt) {
+    var url = "https://rest.isric.org/soilgrids/v2.0/properties/query?lon=" + pt.lng.toFixed(5) + "&lat=" + pt.lat.toFixed(5) +
+      SOIL_PROPS.map(function (p) { return "&property=" + p; }).join("") +
+      Object.keys(SOIL_DEPTHS).map(function (d) { return "&depth=" + d; }).join("") + "&value=mean";
+    return fetchJson(url, 25000).then(function (data) {
+      var layers = {};
+      ((data.properties && data.properties.layers) || []).forEach(function (layer) {
+        layers[layer.name] = {};
+        layer.depths.forEach(function (d) { layers[layer.name][d.label] = d.values && d.values.mean; });
+      });
+      return soilFromLayers(layers);
+    });
+  }
+
+  function soilCacheGet(k) {
+    try { return (JSON.parse(localStorage.getItem(SOIL_CACHE_KEY) || "{}"))[k] || null; } catch (e) { return null; }
+  }
+  function soilCacheSet(k, v) {
+    try {
+      var c = JSON.parse(localStorage.getItem(SOIL_CACHE_KEY) || "{}");
+      var keys = Object.keys(c);
+      if (keys.length > 50) delete c[keys[0]];
+      c[k] = v;
+      localStorage.setItem(SOIL_CACHE_KEY, JSON.stringify(c));
+    } catch (e) { /* stockage indisponible : pas de cache */ }
+  }
+
+  function soilAt(pt) {
+    var k = pt.lat.toFixed(3) + "," + pt.lng.toFixed(3); // ≈ 100 m, sous la maille SoilGrids de 250 m
+    var cached = soilCacheGet(k);
+    if (cached) return Promise.resolve(cached);
+    return soilViaWms(pt).catch(function (e) {
+      if (e && e.message === "nodata") throw e;
+      return soilViaRest(pt);
+    }).then(function (soil) { soilCacheSet(k, soil); return soil; });
+  }
+
+  function fetchSoil(key) {
+    var pts = state.points;
+    var candidates = [midPoint(pts), pts[0], pts[pts.length - 1]];
+    var down = false;
+
+    function tryAt(i) {
+      if (i >= candidates.length) return Promise.reject(new Error(down ? "down" : "nodata"));
+      return soilAt(candidates[i]).catch(function (e) {
+        if (!e || e.message !== "nodata") down = true;
+        return tryAt(i + 1);
       });
     }
 
-    return attempt(1).then(function (data) {
+    return tryAt(0).then(function (soil) {
       if (key !== state.dataKey) return;
-      var weights = { "0-5cm": 5, "5-15cm": 10, "15-30cm": 15 };
-      var out = {};
-      ((data.properties && data.properties.layers) || []).forEach(function (layer) {
-        var total = 0, w = 0;
-        layer.depths.forEach(function (d) {
-          var v = d.values && d.values.mean;
-          if (v === null || v === undefined) return;
-          total += v * (weights[d.label] || 0);
-          w += weights[d.label] || 0;
-        });
-        var f = (layer.unit_measure && layer.unit_measure.d_factor) || 10;
-        out[layer.name] = w ? total / w / f : null;
-      });
-      if (out.clay == null || out.sand == null || out.silt == null) {
-        throw new Error("nodata");
-      }
-      var tot = out.clay + out.sand + out.silt;
-      state.soil = {
-        sand: out.sand / tot * 100,
-        silt: out.silt / tot * 100,
-        clay: out.clay / tot * 100,
-        ph: out.phh2o,
-        soc: out.soc,
-        cfvo: out.cfvo
-      };
+      state.soil = soil;
     }).catch(function (e) {
       if (key !== state.dataKey) return;
       state.soilError = e && e.message === "nodata"
@@ -680,6 +766,8 @@
     }
     var total = samples[samples.length - 1].d;
     var minIdx = zs.indexOf(min);
+    // Pente moyenne le long du tracé (somme des dénivelés / longueur)
+    var meanSlope = total > 0 ? (up + down) / total : 0;
     return {
       samples: samples,
       min: min,
@@ -688,8 +776,14 @@
       down: down,
       total: total,
       maxSlope: maxSlope,
+      meanSlope: meanSlope,
       lowest: samples[minIdx]
     };
+  }
+
+  var SLOPE_DRAINING = 0.05;
+  function sloped() {
+    return !!(state.profile && state.profile.meanSlope >= SLOPE_DRAINING);
   }
 
   function hasLowPoint() {
@@ -1027,6 +1121,13 @@
     } else {
       tip = "Terrain plutôt plat.";
     }
+    var soilNow = effectiveSoil();
+    if (pr.meanSlope >= SLOPE_DRAINING && soilNow) {
+      tip += soilNow.cls.g === "A"
+        ? " Avec une pente moyenne de " + pct(pr.meanSlope) + ", l’eau s’écoule : ce sol lourd risque moins de rester engorgé l’hiver."
+        : " Avec une pente moyenne de " + pct(pr.meanSlope) + " et un sol " + (soilNow.cls.g === "S" ? "léger" : "équilibré") +
+          ", l’eau s’écoule vite : le sol est plutôt séchant, la sélection favorise les espèces qui supportent la sécheresse.";
+    }
     notes.innerHTML = '<div class="haie-profile-stats">' +
       "<span>Altitude&nbsp;: <strong>" + nf0.format(pr.min) + " à " + nf0.format(pr.max) + "&nbsp;m</strong></span>" +
       "<span>Dénivelé&nbsp;: <strong>+" + nf0.format(pr.up) + "&nbsp;m / −" + nf0.format(pr.down) + "&nbsp;m</strong></span>" +
@@ -1118,6 +1219,7 @@
     if (!phOk) reasons.push("ne convient pas à un sol " + (ctx.ph === "neutre" ? "neutre" : ctx.ph));
     if (!wetOk) reasons.push("réservée aux sols frais à humides");
     if (wetCap) reasons.push("à réserver au point bas du tracé, si le sol y reste humide l’hiver");
+    if (ctx.dry && sp.frais && !sp.sec) reasons.push("préfère un sol frais : la pente et la texture rendent ce sol plutôt séchant");
 
     var level;
     if (!texOk) level = 0;
@@ -1135,7 +1237,8 @@
     if (vocs.indexOf("defensive") !== -1 && sp.epine) score += 1.5;
     if (vocs.indexOf("brisevent") !== -1 && (sp.persist || sp.marc)) score += 1;
     if (sp.frais && ctx.wet) score += 0.5;
-    if (sp.sec) score += 0.3; // à adaptation égale, on anticipe des étés plus secs
+    if (sp.sec) score += ctx.dry ? 1.5 : 0.3; // pente + sol léger : sol séchant ; sinon on anticipe des étés plus secs
+    if (ctx.dry && sp.frais && !sp.sec) score -= 1;
 
     return { sp: sp, level: level, score: score, matches: matches, reasons: reasons };
   }
@@ -1148,7 +1251,10 @@
       // Sol légèrement acide (5,5–6,5, cas le plus courant dans l'Ouest) : classé « neutre »,
       // mais les espèces de terre acide (châtaignier, bouleau, genêt…) y poussent très bien.
       phAlt: soil && soil.ph != null && soil.ph >= 5.5 && soil.ph < 6.5 ? "acide" : null,
-      wet: !!(soil && soil.cls.g === "A"),
+      // Pente moyenne ≥ 5 % : l'eau ruisselle et s'écoule, le sol se ressuie vite.
+      // Un sol lourd n'y reste pas engorgé ; un sol léger ou équilibré devient séchant.
+      wet: !!(soil && soil.cls.g === "A") && !sloped(),
+      dry: !!(soil && soil.cls.g !== "A") && sloped(),
       lowPoint: hasLowPoint()
     };
   }
@@ -1400,9 +1506,7 @@
       parts.push('<p class="mb-1"><strong>' + title + '</strong></p><ul class="haie-scheme-list">' + byStrate + "</ul>");
     });
     var intro = '<p class="mb-2">Sur les ' + nf0.format(Math.ceil(excerpt)) + " premiers mètres&nbsp;:</p>";
-    var outro = '<p class="mb-0">Le motif des strates se répète sur toute la longueur (' + fmtLength(state.length) + ", " +
-      nf0.format(plan.counts.total) + " plants&nbsp;: " + plan.counts.H + " " + STRATE_PLURAL.H + ", " + plan.counts.M + " " +
-      STRATE_PLURAL.M + ", " + plan.counts.A + " " + STRATE_PLURAL.A + "). Les espèces alternent d’un motif à l’autre pour ne pas planter deux fois la même côte à côte&nbsp;: le plan complet ci-dessous donne la position de chaque plant." +
+    var outro = '<p class="mb-0">Motif à répéter.' +
       (pattern.defOnly ? " Haie défensive&nbsp;: peu d’arbres, beaucoup d’arbustes épineux pour une haie basse et impénétrable." : "") + "</p>";
     $("#scheme-text").innerHTML = intro + parts.join("") + outro;
 
@@ -1498,12 +1602,12 @@
       { k: "plant", label: "Plants (jeunes plants forestiers 40–90 cm), réserve comprise", qty: plan.ordered, unit: "plants" }
     ];
     if (state.protection !== "aucune") {
-      lines.push({ k: "manchon", label: state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)", qty: planted, unit: "pièces" });
-      lines.push({ k: "bambou", label: "Bambous" + (state.protection === "chevreuil" ? " (150 cm)" : "") + ", 2 par plant (un de chaque côté du manchon)", qty: planted * 2, unit: "pièces" });
+      lines.push({ k: "manchon", label: (state.protection === "chevreuil" ? "Manchons anti-chevreuil (120 cm)" : "Manchons anti-rongeurs (60 cm)") + ", réserve comprise", qty: plan.ordered, unit: "pièces" });
+      lines.push({ k: "bambou", label: "Bambous" + (state.protection === "chevreuil" ? " (150 cm)" : "") + ", 2 par plant (un de chaque côté du manchon), réserve comprise", qty: plan.ordered * 2, unit: "pièces" });
     }
     lines.push({
       k: "bache",
-      label: "Bâche biodégradable amidon (" + (state.rangs === 2 ? "largeur 2 m" : "largeur 1,20 m") + ")",
+      label: "Paillage (bâche biodégradable amidon, largeur " + (state.rangs === 2 ? "2 m" : "1,20 m") + ")",
       qty: Math.ceil(state.length),
       unit: "ml"
     });
@@ -1550,24 +1654,24 @@
   var MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 
   function renderCalendar() {
-    var now = new Date(), m = now.getMonth() + 1, y = now.getFullYear();
-    // Saison en cours : de septembre à mars ; sinon, la prochaine qui démarre en septembre
-    var Y = m >= 9 ? y : (m <= 3 ? y - 1 : y);
-    var inSeason = m >= 11 || m <= 3;
+    // Calendrier fixe (année n = automne de préparation, n+1 = année qui suit la plantation)
+    var now = new Date(), m = now.getMonth() + 1, day = now.getDate();
+    // Message « pleine saison » du 15 novembre au 15 février
+    var inSeason = (m === 11 && day >= 15) || m === 12 || m === 1 || (m === 2 && day <= 15);
 
     var phases = [
-      { from: 0, to: 1, color: "#b08a5a", when: "Sept. – oct. " + Y, what: "Préparation du sol : décompactage, travail superficiel, apport de matière organique, pose de la bâche ou du paillage." },
-      { from: 2, to: 6, color: "#1f6b3b", when: "Nov. " + Y + " – mars " + (Y + 1), what: "Plantation, hors période de gel et sur sol ressuyé." },
-      { from: 6, to: 9, color: "#69a77b", when: "Mars – juin " + (Y + 1), what: "Reprise racinaire et débourrement." },
-      { from: 9, to: 12, color: "#c9a24f", when: "Juin – sept. " + (Y + 1), what: "Croissance : surveiller la sécheresse et dégager l’herbe autour des plants." },
-      { from: 14, to: 14, color: "#7b5ea7", when: "Nov. " + (Y + 1), what: "Taille de formation, un an après la plantation." }
+      { from: 0, to: 1, color: "#b08a5a", when: "Sept. – oct. (année n)", what: "Préparation du sol : décompactage, travail superficiel, apport de matière organique, pose de la bâche ou du paillage." },
+      { from: 2, to: 6, color: "#1f6b3b", when: "Nov. (année n) – mars (n+1)", what: "Plantation, hors période de gel et sur sol ressuyé." },
+      { from: 6, to: 9, color: "#69a77b", when: "Mars – juin (n+1)", what: "Reprise racinaire et débourrement." },
+      { from: 9, to: 12, color: "#c9a24f", when: "Juin – sept. (n+1)", what: "Croissance : surveiller la sécheresse et dégager l’herbe autour des plants." },
+      { from: 14, to: 14, color: "#7b5ea7", when: "Nov. (n+1)", what: "Taille de formation, un an après la plantation." }
     ];
 
     var head = '<div class="haie-cal-months">';
     for (var i = 0; i < 15; i++) {
       var mi = (8 + i) % 12;
       var isYear = i === 0 || mi === 0;
-      head += '<span class="' + (isYear ? "is-year" : "") + '" title="' + MONTHS[mi] + " " + (Y + (8 + i >= 12 ? 1 : 0)) + '">' + MONTH_LETTERS[mi] + "</span>";
+      head += '<span class="' + (isYear ? "is-year" : "") + '" title="' + MONTHS[mi] + (8 + i >= 12 ? " (n+1)" : " (n)") + '">' + MONTH_LETTERS[mi] + "</span>";
     }
     head += "</div>";
 
@@ -1658,6 +1762,8 @@
     });
     state.profilePromise.then(function () {
       if (key !== state.dataKey || step !== 5) return;
+      // La pente modifie le drainage, donc la sélection recommandée
+      if (state.profile && !state.manualTex && !state.selectedFromHash) state.selected = null;
       renderProfile();
       renderPlan();
     });
