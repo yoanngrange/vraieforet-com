@@ -113,7 +113,7 @@
 
   var MIN_PER_SPECIES = 10;
   // Texture utilisée tant que SoilGrids n'a pas répondu (ou s'il ne répond pas)
-  var DEFAULT_TEX = { sand: 33, silt: 34, clay: 33 };
+  var DEFAULT_TEX = { sand: 40, silt: 40, clay: 20 }; // loam, sol équilibré
 
   var state = {
     points: [],          // [L.LatLng]

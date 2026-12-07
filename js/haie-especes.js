@@ -338,5 +338,10 @@ window.HAIE_ESPECES = [
     tex: ["S", "L", "A"], ph: ["neutre", "calcaire"],
     voc: ["productive", "defensive"], epine: true, fleur: [6, 7],
     note: "Grenades, rameaux épineux, aime la chaleur.",
-    warn: "Craint les hivers rigoureux (en dessous de −12 °C)." }
+    warn: "Craint les hivers rigoureux (en dessous de −12 °C)." },
+  { id: "lentisque", adulte: [3, 3], forme: "buisson", sec: true, nom: "Pistachier lentisque", latin: "Pistacia lentiscus", strate: "A",
+    tex: ["S", "L", "A"], ph: ["neutre", "calcaire"],
+    voc: ["brisevent", "mellifere"], persist: true, fleur: [3, 4, 5],
+    note: "Persistant aromatique des garrigues, très résistant au vent, aux embruns et à la sécheresse.",
+    warn: "Craint les hivers froids (en dessous de −8 à −10 °C) : réservé aux zones à hivers doux." }
 ];

@@ -16,7 +16,7 @@ Le site est statique, léger, sans cookies (Cloudflare Web Analytics, qui n'en d
 - Mettre en avant les témoignages des bénéficiaires  
 - Permettre un contact simple par email ou téléphone  
 - Proposer une navigation claire
-- Proposer un calculateur de haie bocagère (`calculateur-haie.html`)
+- Proposer un calculateur de haie bocagère (`calculateur-haie-bocagere.html`)
 
 ---
 
