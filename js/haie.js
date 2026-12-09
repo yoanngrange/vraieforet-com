@@ -1239,6 +1239,7 @@
     if (sp.frais && ctx.wet) score += 0.5;
     if (sp.sec) score += ctx.dry ? 1.5 : 0.3; // pente + sol léger : sol séchant ; sinon on anticipe des étés plus secs
     if (ctx.dry && sp.frais && !sp.sec) score -= 1;
+    if (sp.pdl !== "haie") score -= 3; // hors liste régionale des essences de haie : proposée plus rarement
 
     return { sp: sp, level: level, score: score, matches: matches, reasons: reasons };
   }
@@ -1426,9 +1427,6 @@
         if (sp.epine) tags.push('<span class="haie-tag">Épineuse</span>');
         if (sp.frais) tags.push('<span class="haie-tag">Sol frais</span>');
         if (sp.sec) tags.push('<span class="haie-tag is-dry">Résiste à la sécheresse</span>');
-        if (sp.pdl === "haie") tags.push('<span class="haie-tag is-pdl" title="Liste verte des essences de haie de la Région Pays de la Loire">Liste régionale</span>');
-        else if (sp.pdl === "agro") tags.push('<span class="haie-tag is-pdl" title="Liste verte agroforestière de la Région Pays de la Loire">Liste agroforestière régionale</span>');
-        else if (sp.pdl === "rouge") tags.push('<span class="haie-tag is-red" title="Liste rouge de la Région Pays de la Loire : essence prohibée">Liste rouge régionale</span>');
         var title = r.reasons.length ? r.reasons.join(" ; ") : "Adaptée à votre sol et à vos vocations";
         html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '" style="--c:' + lv.color + '" title="' + esc(lv.label + " : " + title) + '"' + (!isSel && !open ? " hidden" : "") + ">" +
           '<td class="haie-col-check"><input type="checkbox" class="form-check-input" data-species="' + sp.id + '"' +

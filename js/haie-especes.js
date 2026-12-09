@@ -18,8 +18,8 @@
  * warn   : point de vigilance affiché à l'utilisateur
  * pdl    : statut dans les listes de la Région Pays de la Loire (au 14/06/2024, reprises en annexe des
  *          recommandations de plantation de haies publiées sur le site de la DREAL Pays de la Loire, avril 2025) :
- *          "haie" liste verte des haies, "agro" liste verte agroforestière, "rouge" liste rouge (prohibée) ;
- *          absent = hors listes régionales (essence non locale ou méditerranéenne)
+ *          "haie" liste verte des haies, "agro" liste verte agroforestière ; absent = hors listes.
+ *          Les essences hors liste verte des haies restent proposables, avec un score plus bas (haie.js).
  *
  * pH : un sol légèrement acide (5,5–6,5) accepte aussi les espèces marquées "acide" (voir haie.js).
  *
@@ -64,11 +64,6 @@ window.HAIE_ESPECES = [
     tex: ["L", "A"], ph: ["neutre", "calcaire"],
     voc: ["ombre", "mellifere"], fleur: [6],
     note: "Floraison un peu plus précoce que le tilleul à petites feuilles." },
-  { id: "erable-sycomore", pdl: "rouge", adulte: [16, 10], forme: "rond", nom: "Érable sycomore", latin: "Acer pseudoplatanus", strate: "H",
-    tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true,
-    voc: ["ombre", "brisevent", "mellifere"], fleur: [4, 5],
-    note: "Croissance rapide, bon pollen et nectar au printemps.",
-    warn: "Sur la liste rouge de la Région Pays de la Loire (potentiellement envahissant) : non financé, à éviter." },
   { id: "erable-plane", pdl: "haie", adulte: [15, 10], forme: "rond", sec: true, nom: "Érable plane", latin: "Acer platanoides", strate: "H",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"],
     voc: ["ombre", "brisevent", "mellifere"], fleur: [3, 4],
@@ -93,7 +88,7 @@ window.HAIE_ESPECES = [
     tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true,
     voc: ["ombre", "brisevent", "productive"], fleur: [3, 4],
     note: "Bois de chauffage, fourrage, conduite en têtard.",
-    warn: "Touché par la chalarose : à planter en petite proportion (20 à 30 % maximum, en Végétal local, selon la Région)." },
+    warn: "Touché par la chalarose : à planter en petite proportion (20 à 30 % maximum)." },
   { id: "orme", pdl: "haie", adulte: [12, 7], forme: "ovale", nom: "Orme champêtre", latin: "Ulmus minor", strate: "H",
     tex: ["L", "A"], ph: ["neutre", "calcaire"], frais: true,
     voc: ["brisevent", "ombre", "erosion"], fleur: [2, 3],
@@ -126,7 +121,7 @@ window.HAIE_ESPECES = [
     tex: ["L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true,
     voc: ["ombre", "brisevent", "productive", "erosion"], fleur: [2, 3],
     note: "Frêne des vallées alluviales (Loire) : supporte l'inondation l'hiver et la sécheresse l'été.",
-    warn: "Touché par la chalarose : à planter en petite proportion (20 à 30 % maximum, en Végétal local, selon la Région)." },
+    warn: "Touché par la chalarose : à planter en petite proportion (20 à 30 % maximum)." },
   { id: "peuplier-blanc", pdl: "haie", adulte: [18, 10], forme: "rond", nom: "Peuplier blanc", latin: "Populus alba", strate: "H",
     tex: ["S", "L", "A"], ph: ["acide", "neutre", "calcaire"], frais: true, argent: true,
     voc: ["brisevent", "erosion"], fleur: [3],
