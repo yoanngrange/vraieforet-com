@@ -28,6 +28,9 @@ Le site est statique, léger, sans cookies (Cloudflare Web Analytics, qui n'en d
 - **Cloudflare Web Analytics** — mesure d'audience sans dépôt de cookie
 - **Calculateur de haie** : JavaScript sans build, Leaflet (CDN), API publiques sans clé
   (Géoplateforme IGN pour les fonds de carte, le géocodage et l'altimétrie ; SoilGrids/ISRIC pour le sol).
+  Le sol de la France est précalculé dans `data/sol-france.tif` (lu par requêtes HTTP Range) ;
+  les services ISRIC ne servent qu'en secours. Pour le régénérer (GDAL et uv requis) :
+  `uv run --with rasterio --with numpy scripts/sol_france.py`.
   Les essences sont dans `js/haie-especes.js`, la logique dans `js/haie.js`.  
 - Hébergement : **GitHub Pages**
 

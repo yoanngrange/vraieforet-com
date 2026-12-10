@@ -4,7 +4,8 @@
  * Tunnel en 5 étapes : tracé sur carte → simple/double rang → vocations → protection gibier → résultat.
  * Données externes (appelées depuis le navigateur, sans clé) :
  *   - Fonds de carte, géocodage et altimétrie : Géoplateforme IGN (data.geopf.fr)
- *   - Texture et pH du sol : SoilGrids v2 (ISRIC, rest.isric.org)
+ *   - Texture et pH du sol : SoilGrids v2 (ISRIC), précalculé pour la France dans data/sol-france.tif,
+ *     services ISRIC (maps.isric.org, rest.isric.org) en secours
  * L'état du projet est conservé dans l'URL (#...) pour pouvoir partager ou rouvrir un résultat.
  *
  * Chaîne de calcul du résultat :
@@ -549,6 +550,7 @@
 
   // ------------------------------------------------------------------
   // Sol : SoilGrids (ISRIC)
+  // 0. Fichier précalculé pour la France (voir soilViaFile), sans appel à ISRIC.
   // 1. Service cartographique WMS (maps.isric.org, GetFeatureInfo) : rapide et très disponible,
   //    une requête par propriété et par profondeur, lancées en parallèle.
   // 2. Repli sur l'API REST (rest.isric.org), plus complète mais souvent saturée.
@@ -634,6 +636,86 @@
     });
   }
 
+  // 0. Fichier précalculé pour la France (data/sol-france.tif, généré par scripts/sol_france.py) :
+  //    GeoTIFF tuilé lu par requêtes HTTP Range, un pixel à la fois, sans dépendre d'ISRIC.
+  //    Format fixe : uint8, 6 bandes entrelacées (argile, sable, limon %, pH×10, carbone g/kg,
+  //    cailloux %), tuiles deflate sans prédicteur, 255 = pas de donnée.
+  //    Renvoie null hors de la zone couverte (ou si le fichier est illisible) : on passe alors
+  //    aux services ISRIC.
+  var SOIL_FILE = "data/sol-france.tif";
+  var soilFileHeader = null;
+
+  function fetchRange(start, end, timeoutMs) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000);
+    return fetch(SOIL_FILE, { headers: { Range: "bytes=" + start + "-" + end }, signal: ctrl.signal }).then(function (r) {
+      // Sans 206, le serveur renverrait le fichier entier : on abandonne
+      if (r.status !== 206) { ctrl.abort(); throw new Error("range"); }
+      return r.arrayBuffer();
+    }).then(function (buf) { clearTimeout(timer); return buf; }, function (e) { clearTimeout(timer); throw e; });
+  }
+
+  function parseTiffHeader(buf) {
+    var v = new DataView(buf);
+    if (v.getUint16(0) !== 0x4949 || v.getUint16(2, true) !== 42) throw new Error("tiff");
+    var ifd = v.getUint32(4, true), n = v.getUint16(ifd, true), tags = {};
+    var SIZE = { 3: 2, 4: 4, 12: 8 };
+    for (var i = 0; i < n; i++) {
+      var e = ifd + 2 + i * 12, tag = v.getUint16(e, true), type = v.getUint16(e + 2, true), count = v.getUint32(e + 4, true);
+      if (!SIZE[type]) continue;
+      var at = count * SIZE[type] > 4 ? v.getUint32(e + 8, true) : e + 8, vals = [];
+      if (at + count * SIZE[type] > buf.byteLength) throw new Error("tiff");
+      for (var j = 0; j < count; j++) {
+        var o = at + j * SIZE[type];
+        vals.push(type === 3 ? v.getUint16(o, true) : type === 4 ? v.getUint32(o, true) : v.getFloat64(o, true));
+      }
+      tags[tag] = vals;
+    }
+    // Vérifie qu'on lit bien le format produit par scripts/sol_france.py
+    if (tags[259][0] !== 8 || tags[277][0] !== 6 || (tags[317] && tags[317][0] !== 1) || (tags[284] && tags[284][0] !== 1)) {
+      throw new Error("tiff");
+    }
+    return {
+      width: tags[256][0], height: tags[257][0], tw: tags[322][0], th: tags[323][0],
+      offsets: tags[324], counts: tags[325],
+      x0: tags[33922][3], y0: tags[33922][4], sx: tags[33550][0], sy: tags[33550][1]
+    };
+  }
+
+  function inflate(buf) {
+    var stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Response(stream).arrayBuffer();
+  }
+
+  function soilViaFile(pt) {
+    if (typeof DecompressionStream === "undefined" || typeof AbortController === "undefined") return Promise.resolve(null);
+    if (!soilFileHeader) {
+      soilFileHeader = fetchRange(0, 65535).then(parseTiffHeader);
+      soilFileHeader.catch(function () { soilFileHeader = null; }); // nouvel essai au prochain tracé
+    }
+    return soilFileHeader.then(function (h) {
+      var col = Math.floor((pt.lng - h.x0) / h.sx), row = Math.floor((h.y0 - pt.lat) / h.sy);
+      if (col < 0 || row < 0 || col >= h.width || row >= h.height) return null; // hors France
+      var tile = Math.floor(row / h.th) * Math.ceil(h.width / h.tw) + Math.floor(col / h.tw);
+      var off = h.offsets[tile], len = h.counts[tile];
+      if (!len) throw new Error("nodata");
+      return fetchRange(off, off + len - 1).then(inflate).then(function (data) {
+        var px = new Uint8Array(data, ((row % h.th) * h.tw + (col % h.tw)) * 6, 6);
+        // Le fichier couvre toute la zone : un pixel vide est une vraie absence de donnée (bâti, eau)
+        if (px[0] === 255 || px[1] === 255 || px[2] === 255) throw new Error("nodata");
+        return {
+          clay: px[0], sand: px[1], silt: px[2],
+          ph: px[3] === 255 ? null : px[3] / 10,
+          soc: px[4] === 255 ? null : px[4],
+          cfvo: px[5] === 255 ? null : px[5]
+        };
+      });
+    }).catch(function (e) {
+      if (e && e.message === "nodata") throw e;
+      return null; // fichier indisponible : services ISRIC
+    });
+  }
+
   function soilCacheGet(k) {
     try { return (JSON.parse(localStorage.getItem(SOIL_CACHE_KEY) || "{}"))[k] || null; } catch (e) { return null; }
   }
@@ -651,10 +733,13 @@
     var k = pt.lat.toFixed(3) + "," + pt.lng.toFixed(3); // ≈ 100 m, sous la maille SoilGrids de 250 m
     var cached = soilCacheGet(k);
     if (cached) return Promise.resolve(cached);
-    return soilViaWms(pt).catch(function (e) {
-      if (e && e.message === "nodata") throw e;
-      return soilViaRest(pt);
-    }).then(function (soil) { soilCacheSet(k, soil); return soil; });
+    return soilViaFile(pt).then(function (soil) {
+      if (soil) return soil; // lecture locale, pas besoin de cache
+      return soilViaWms(pt).catch(function (e) {
+        if (e && e.message === "nodata") throw e;
+        return soilViaRest(pt);
+      }).then(function (soil) { soilCacheSet(k, soil); return soil; });
+    });
   }
 
   function fetchSoil(key) {
