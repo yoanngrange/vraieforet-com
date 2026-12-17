@@ -910,6 +910,35 @@
     display: none;
   }
 
+  /* Calendrier : une étape par bloc, la période au-dessus de la description */
+  .haie-cal-list li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.15rem 0.5rem;
+    align-items: center;
+    margin-bottom: 0.4rem;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #e1e7e2;
+    border-radius: 0.6rem;
+  }
+
+  .haie-cal-list li:last-child {
+    border-bottom: 1px solid #e1e7e2;
+  }
+
+  .haie-cal-swatch {
+    transform: none;
+  }
+
+  .haie-cal-when {
+    min-width: 0;
+  }
+
+  .haie-cal-list li > span:last-child {
+    grid-column: 1 / -1;
+    color: #4b5b4e;
+  }
+
   .haie-map {
     height: min(50vh, 380px);
   }
