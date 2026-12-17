@@ -72,7 +72,7 @@
       <header class="haie-header">
         <div class="haie-kicker">Outil gratuit · Estimation indicative</div>
         <h1 class="section-title haie-title">Calculateur de haie bocagère</h1>
-        <p class="section-intro mb-0">
+        <p class="section-intro mb-0 haie-desk-only">
           Tracez votre future haie sur la carte. Nous estimons votre sol, le relief,
           une sélection d’espèces locales, un schéma d’implantation, un budget indicatif
           et le calendrier des travaux.
@@ -92,8 +92,9 @@
       <section class="haie-panel" data-panel="1" aria-labelledby="t1">
         <h2 id="t1" class="haie-panel-title">Où voulez-vous planter&nbsp;?</h2>
         <p class="haie-help">
-          Cherchez votre adresse ou votre commune, puis cliquez sur la carte pour poser chaque point
-          de la haie. Terminez par un double-clic ou le bouton «&nbsp;Terminer le tracé&nbsp;».
+          <span class="haie-mobile-only">Cherchez votre commune, touchez la carte pour poser les points, puis «&nbsp;Terminer le tracé&nbsp;».</span>
+          <span class="haie-desk-only">Cherchez votre adresse ou votre commune, puis cliquez sur la carte pour poser chaque point
+          de la haie. Terminez par un double-clic ou le bouton «&nbsp;Terminer le tracé&nbsp;».</span>
         </p>
 
         <form class="haie-search" id="search-form" autocomplete="off" role="search">
@@ -286,7 +287,7 @@
               <div id="soil-details"></div>
               <details class="haie-soil-manual" id="soil-manual" open>
                 <summary>Corriger la texture du sol</summary>
-                <p class="small mb-2">Si vous connaissez votre sol (analyse, test du bocal…), indiquez-le ici&nbsp;: les espèces proposées seront recalculées.</p>
+                <p class="small mb-2 haie-desk-only">Si vous connaissez votre sol (analyse, test du bocal…), indiquez-le ici&nbsp;: les espèces proposées seront recalculées.</p>
                 <div class="row g-2 align-items-end">
                   <div class="col-4">
                     <label class="form-label small mb-0" for="manual-sand">Sable %</label>
@@ -325,20 +326,20 @@
             <article class="haie-card">
               <h3 class="haie-card-title">Sélection d’espèces</h3>
               <p class="small mb-2" id="species-intro"></p>
-              <p class="small text-muted mb-2">
+              <p class="small text-muted mb-2 haie-desk-only">
                 Pour chaque strate, les espèces retenues sont affichées en premier. Dépliez « Voir les autres espèces
                 possibles » pour consulter toutes les espèces de haie bocagère, de la plus adaptée à votre sol et à votre
                 projet (vert) à la moins adaptée (rouge). Cochez ou décochez pour remplacer une espèce par une autre&nbsp;:
                 les quantités et le schéma d’implantation se recalculent.
               </p>
-              <div class="haie-adapt-legend" id="adapt-legend"></div>
+              <div class="haie-adapt-legend haie-desk-only" id="adapt-legend"></div>
               <div class="table-responsive">
                 <table class="table haie-table haie-species align-middle mb-0">
                   <thead>
                     <tr>
                       <th class="haie-col-check"><span class="visually-hidden">Choisie</span></th>
                       <th>Espèce</th>
-                      <th class="text-end">Plants</th>
+                      <th class="text-end">À commander</th>
                       <th>Caractéristiques</th>
                     </tr>
                   </thead>
@@ -356,15 +357,10 @@
               <div id="scheme-text" class="mb-3"></div>
               <div id="scheme-svg" class="haie-scheme"></div>
               <div class="haie-legend" id="scheme-legend"></div>
-              <p class="haie-note">
+              <p class="haie-note haie-desk-only">
                 ⚡ Sous le passage d’une ligne électrique, adaptez le schéma pour ne planter que des arbustes
                 (pas de haut-jet ni de moyen-jet sous les câbles).
               </p>
-
-              <details class="haie-fullplan" id="fullplan">
-                <summary>Plan de plantation complet, mètre par mètre</summary>
-                <div id="fullplan-body"></div>
-              </details>
             </article>
           </div>
 
@@ -372,7 +368,7 @@
           <div class="col-12">
             <article class="haie-card">
               <h3 class="haie-card-title">Budget indicatif</h3>
-              <p class="small text-muted">Ordres de grandeur pour estimer votre projet. Les prix unitaires sont modifiables.</p>
+              <p class="small text-muted haie-desk-only">Ordres de grandeur pour estimer votre projet. Les prix unitaires sont modifiables.</p>
               <div class="table-responsive">
               <table class="table haie-table haie-budget mb-2">
                 <thead>
@@ -384,7 +380,7 @@
                 </tfoot>
               </table>
               </div>
-              <div class="haie-budget-notes small">
+              <div class="haie-budget-notes small haie-desk-only">
                 <p class="mb-1"><strong>À prévoir en plus&nbsp;:</strong></p>
                 <ul>
                   <li><strong>La préparation du sol</strong>&nbsp;: motoculteur, charrue, sous-soleuse… selon la surface et le tassement du sol. Un travail «&nbsp;au potet&nbsp;» est possible mais ne favorise pas la reprise racinaire à moyen terme.</li>

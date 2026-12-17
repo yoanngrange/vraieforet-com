@@ -86,6 +86,9 @@
     display: inline;
     white-space: nowrap;
   }
+  .haie-stepper li.is-current {
+    flex: 2.2 1 auto;
+  }
 }
 
 /* Panneaux */
@@ -420,16 +423,14 @@
 }
 
 .haie-soil-bars {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.25rem 0.5rem;
-  align-items: center;
-  font-size: 0.85rem;
   margin: 0.5rem 0;
+  font-size: 0.85rem;
 }
 
+/* Une seule barre empilée : sable, limon, argile */
 .haie-soil-bar {
-  height: 0.55rem;
+  display: flex;
+  height: 0.8rem;
   border-radius: 1rem;
   background: #eef2ef;
   overflow: hidden;
@@ -438,7 +439,26 @@
 .haie-soil-bar span {
   display: block;
   height: 100%;
-  border-radius: 1rem;
+}
+
+.haie-soil-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.35rem;
+}
+
+.haie-soil-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.haie-soil-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
 }
 
 .haie-soil-manual {
@@ -802,15 +822,6 @@
   border-bottom: 0;
 }
 
-.haie-order-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-}
-
 .haie-more-btn {
   border: 0;
   background: none;
@@ -833,12 +844,6 @@
 .haie-scheme .species-label {
   font-size: 11px;
   fill: #1e2a1f;
-}
-
-.haie-scheme-list {
-  margin-bottom: 0.6rem;
-  padding-left: 1.2rem;
-  font-size: 0.92rem;
 }
 
 .haie-note {
@@ -864,25 +869,6 @@
   color: #8a5a00;
 }
 
-.haie-fullplan {
-  margin-top: 1rem;
-  border-top: 1px solid #eef2ef;
-  padding-top: 0.6rem;
-}
-
-.haie-fullplan summary {
-  cursor: pointer;
-  color: #1f6b3b;
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-
-.haie-fullplan-table {
-  max-height: 420px;
-  overflow-y: auto;
-  margin-top: 0.75rem;
-}
-
 /* Budget : notes */
 .haie-budget-notes ul {
   padding-left: 1.2rem;
@@ -891,6 +877,193 @@
 
 .haie-budget-notes li {
   margin-bottom: 0.2rem;
+}
+
+/* Mobile : moins de texte, blocs plutôt que tableaux */
+.haie-mobile-only {
+  display: none;
+}
+
+@media (max-width: 575.98px) {
+  .haie-desk-only,
+  .haie-tag.is-extra {
+    display: none !important;
+  }
+
+  .haie-mobile-only {
+    display: inline;
+  }
+
+  .haie-panel {
+    padding: 1rem;
+  }
+
+  .haie-card {
+    padding: 0.9rem;
+  }
+
+  .haie-scheme .is-vertical .species-label {
+    font-size: 12.5px;
+  }
+
+  .haie-copy-note {
+    display: none;
+  }
+
+  .haie-map {
+    height: min(50vh, 380px);
+  }
+
+  /* Le bouton « Continuer » reste visible en bas de l'écran */
+  .haie-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 600;
+    margin: 0.75rem -1rem -1rem;
+    padding: 0.6rem 1rem;
+    background: #fff;
+    border-top: 1px solid #e1e7e2;
+    border-radius: 0 0 1rem 1rem;
+  }
+
+  /* Pendant le tracé, la barre ne recouvre pas les boutons de la carte */
+  .haie-nav:has(#next-1:disabled) {
+    position: static;
+  }
+
+  /* Espèces : une carte par espèce retenue */
+  .haie-species thead,
+  .haie-species .haie-col-check,
+  .haie-species tr.haie-more,
+  .haie-species tr.is-unselected,
+  .haie-species tfoot th:empty {
+    display: none !important;
+  }
+
+  .haie-species,
+  .haie-species tbody,
+  .haie-species tfoot,
+  .haie-species tr,
+  .haie-species td,
+  .haie-species th {
+    display: block;
+    width: auto;
+  }
+
+  .haie-species td,
+  .haie-species th {
+    border: 0;
+    padding: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .haie-species tr.haie-group th {
+    padding: 0.9rem 0 0.3rem;
+    border-bottom: 2px solid #1f6b3b;
+  }
+
+  .haie-species tbody tr.is-selected {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.15rem 0.75rem;
+    margin: 0.5rem 0;
+    padding: 0.55rem 0.75rem;
+    background: #f3f9f4;
+    border: 1px solid #e1e7e2;
+    border-left: 5px solid var(--c);
+    border-radius: 0.6rem;
+  }
+
+  .haie-species tbody tr.is-selected > td:nth-child(3) {
+    white-space: nowrap;
+  }
+
+  .haie-species tbody tr.is-selected > td:nth-child(4) {
+    grid-column: 1 / -1;
+  }
+
+  .haie-species tbody tr.is-selected > td:nth-child(4):not(:has(.is-match)) {
+    display: none;
+  }
+
+  .haie-species .latin {
+    display: block;
+  }
+
+  .haie-species tfoot tr.haie-total {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 0.6rem;
+    border-top: 2px solid #1f6b3b;
+  }
+
+  .haie-species tfoot tr.haie-total th {
+    border-top: 0;
+  }
+
+  .haie-species tfoot tr.haie-order td {
+    color: #6c757d;
+  }
+
+  /* Budget : un bloc par poste */
+  .haie-budget thead {
+    display: none;
+  }
+
+  .haie-budget,
+  .haie-budget tbody,
+  .haie-budget tfoot,
+  .haie-budget tr,
+  .haie-budget td,
+  .haie-budget th {
+    display: block;
+    width: auto;
+  }
+
+  .haie-budget tbody tr {
+    margin-bottom: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid #e1e7e2;
+    border-radius: 0.6rem;
+  }
+
+  .haie-budget td,
+  .haie-budget th {
+    border: 0;
+    padding: 0.1rem 0;
+    white-space: normal;
+    box-shadow: none !important;
+  }
+
+  .haie-budget td:first-child {
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+  }
+
+  .haie-budget td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .haie-budget td[data-label]::before {
+    content: attr(data-label);
+    color: #6c757d;
+    font-size: 0.85rem;
+  }
+
+  .haie-budget td.haie-budget-sum {
+    font-weight: 700;
+  }
+
+  .haie-budget tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.6rem 0.75rem;
+    border-top: 2px solid #1f6b3b;
+  }
 }
 
 /* Impression */
@@ -983,11 +1156,6 @@
 
   .haie-card-title {
     break-after: avoid;
-  }
-
-  .haie-fullplan-table {
-    max-height: none;
-    overflow: visible;
   }
 
   .haie-budget input {

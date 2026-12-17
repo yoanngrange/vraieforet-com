@@ -239,6 +239,8 @@
     state.finished = true;
     guideLine.setLatLngs([]);
     onGeometryChange();
+    // Petit écran : amène le bouton « Continuer » à l'écran
+    if (MOBILE.matches) $("#next-1").scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   function computeLength(pts) {
@@ -883,14 +885,14 @@
     { id: "clay", fr: "Argile", en: "Clay", g: "A", color: "#c98b6b", poly: [[0, 100], [45, 55], [45, 40], [20, 40], [0, 60]] },
     { id: "silty-clay", fr: "Argile limoneuse", en: "Silty clay", g: "A", color: "#d9a184", poly: [[0, 60], [20, 40], [0, 40]] },
     { id: "sandy-clay", fr: "Argile sableuse", en: "Sandy clay", g: "A", color: "#d7967a", poly: [[45, 55], [65, 35], [45, 35]] },
-    { id: "clay-loam", fr: "Loam argileux", en: "Clay loam", g: "A", color: "#e2b394", poly: [[20, 40], [45, 40], [45, 27], [20, 27]] },
-    { id: "silty-clay-loam", fr: "Loam argilo-limoneux", en: "Silty clay loam", g: "A", color: "#e8bfa3", poly: [[0, 40], [20, 40], [20, 27], [0, 27]] },
-    { id: "sandy-clay-loam", fr: "Loam argilo-sableux", en: "Sandy clay loam", g: "L", color: "#e7c08f", poly: [[45, 35], [65, 35], [80, 20], [52, 20], [45, 27]] },
-    { id: "loam", fr: "Loam", en: "Loam", g: "L", color: "#cfc08a", poly: [[23, 27], [45, 27], [52, 20], [52, 7], [43, 7]] },
-    { id: "silt-loam", fr: "Loam limoneux", en: "Silt loam", g: "L", color: "#bfc79a", poly: [[0, 27], [23, 27], [50, 0], [20, 0], [8, 12], [0, 12]] },
+    { id: "clay-loam", fr: "Franc argileux", en: "Clay loam", g: "A", color: "#e2b394", poly: [[20, 40], [45, 40], [45, 27], [20, 27]] },
+    { id: "silty-clay-loam", fr: "Franc argilo-limoneux", en: "Silty clay loam", g: "A", color: "#e8bfa3", poly: [[0, 40], [20, 40], [20, 27], [0, 27]] },
+    { id: "sandy-clay-loam", fr: "Franc argilo-sableux", en: "Sandy clay loam", g: "L", color: "#e7c08f", poly: [[45, 35], [65, 35], [80, 20], [52, 20], [45, 27]] },
+    { id: "loam", fr: "Terre franche", en: "Loam", g: "L", color: "#cfc08a", poly: [[23, 27], [45, 27], [52, 20], [52, 7], [43, 7]] },
+    { id: "silt-loam", fr: "Franc limoneux", en: "Silt loam", g: "L", color: "#bfc79a", poly: [[0, 27], [23, 27], [50, 0], [20, 0], [8, 12], [0, 12]] },
     { id: "silt", fr: "Limon", en: "Silt", g: "L", color: "#aebf9c", poly: [[0, 12], [8, 12], [20, 0], [0, 0]] },
-    { id: "sandy-loam", fr: "Loam sableux", en: "Sandy loam", g: "S", color: "#efd59a", poly: [[43, 7], [52, 7], [52, 20], [80, 20], [85, 15], [70, 0], [50, 0]] },
-    { id: "loamy-sand", fr: "Sable loameux", en: "Loamy sand", g: "S", color: "#f4e1ac", poly: [[70, 0], [85, 15], [90, 10], [85, 0]] },
+    { id: "sandy-loam", fr: "Franc sableux", en: "Sandy loam", g: "S", color: "#efd59a", poly: [[43, 7], [52, 7], [52, 20], [80, 20], [85, 15], [70, 0], [50, 0]] },
+    { id: "loamy-sand", fr: "Sable limoneux", en: "Loamy sand", g: "S", color: "#f4e1ac", poly: [[70, 0], [85, 15], [90, 10], [85, 0]] },
     { id: "sand", fr: "Sable", en: "Sand", g: "S", color: "#f8ecc4", poly: [[85, 0], [90, 10], [100, 0]] }
   ];
 
@@ -956,7 +958,7 @@
     USDA.forEach(function (c) {
       var pts = c.poly.map(function (p) { var q = xy(p[0], p[1]); return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" ");
       var active = soil && soil.cls && soil.cls.id === c.id;
-      out.push('<polygon class="zone' + (active ? " is-active" : "") + '" points="' + pts + '" fill="' + c.color + '"><title>' + esc(c.fr + " (" + c.en + ")") + "</title></polygon>");
+      out.push('<polygon class="zone' + (active ? " is-active" : "") + '" points="' + pts + '" fill="' + c.color + '"><title>' + esc(c.fr) + "</title></polygon>");
     });
     var labelPos = {
       "clay": [22, 62], "silty-clay": [7, 47], "sandy-clay": [52, 41], "clay-loam": [32, 33],
@@ -969,7 +971,7 @@
       var small = c.id === "loamy-sand" || c.id === "sand" || c.id === "silt";
       out.push('<text class="zone-label" x="' + q[0].toFixed(1) + '" y="' + q[1].toFixed(1) + '"' + (small ? ' style="font-size:6.5px"' : "") + ">");
       if (c.id === "loamy-sand") {
-        out.push('<tspan x="' + q[0].toFixed(1) + '" dy="0">Sable</tspan><tspan x="' + q[0].toFixed(1) + '" dy="7">loam.</tspan>');
+        out.push('<tspan x="' + q[0].toFixed(1) + '" dy="0">Sable</tspan><tspan x="' + q[0].toFixed(1) + '" dy="7">lim.</tspan>');
       } else if (words.length > 1 && !small) {
         words.forEach(function (w, i) {
           out.push('<tspan x="' + q[0].toFixed(1) + '" dy="' + (i === 0 ? 0 : 9) + '">' + esc(w) + "</tspan>");
@@ -1027,13 +1029,19 @@
     status.textContent = "";
     tri.innerHTML = triangleSvg(s);
 
-    var bars = [
+    // Une seule barre empilée sable / limon / argile, légende dessous
+    var parts = [
       ["Sable", s.sand, "#e4c27a"],
       ["Limon", s.silt, "#9fb88c"],
       ["Argile", s.clay, "#c98b6b"]
-    ].map(function (b) {
-      return "<span>" + b[0] + '</span><span class="haie-soil-bar"><span style="width:' + b[1].toFixed(1) + "%;background:" + b[2] + '"></span></span><strong>' + nf0.format(b[1]) + " %</strong>";
-    }).join("");
+    ];
+    var bars = '<div class="haie-soil-bar" role="img" aria-label="' + esc(parts.map(function (b) { return b[0] + " " + nf0.format(b[1]) + " %"; }).join(", ")) + '">' +
+      parts.map(function (b) {
+        return '<span style="width:' + b[1].toFixed(1) + "%;background:" + b[2] + '"></span>';
+      }).join("") + "</div>" +
+      '<div class="haie-soil-legend">' + parts.map(function (b) {
+        return '<span><span class="haie-soil-swatch" style="background:' + b[2] + '"></span>' + b[0] + " <strong>" + nf0.format(b[1]) + " %</strong></span>";
+      }).join("") + "</div>";
 
     var extra = [];
     if (s.ph != null) extra.push("pH " + nf1.format(s.ph) + " (" + phText(s.ph) + ")");
@@ -1041,11 +1049,11 @@
     if (s.cfvo != null && s.cfvo >= 1) extra.push("cailloux ≈ " + nf0.format(s.cfvo) + " %");
 
     det.innerHTML =
-      '<p class="haie-soil-class">' + esc(s.cls.fr) + ' <span class="small text-muted">(' + esc(s.cls.en) + ")</span></p>" +
+      '<p class="haie-soil-class">' + esc(s.cls.fr) + ' <span class="small text-muted">· sol ' + esc(GROUP_SHORT[s.cls.g]) + "</span></p>" +
       '<div class="haie-soil-bars">' + bars + "</div>" +
       (extra.length ? '<p class="small mb-2">' + esc(extra.join(" · ")) + "</p>" : "") +
-      '<p class="small mb-1">' + esc(GROUP_TEXT[s.cls.g]) + "</p>" +
-      '<p class="small text-muted mb-0">' + (s.manual
+      '<p class="small mb-1 haie-desk-only">' + esc(GROUP_TEXT[s.cls.g]) + "</p>" +
+      '<p class="small text-muted mb-0 haie-desk-only">' + (s.manual
         ? "Texture saisie par vous" + (s.ph != null ? " ; pH estimé par SoilGrids." : ".")
         : "Moyenne 0–30 cm estimée par SoilGrids au milieu du tracé (maille 250 m).") + "</p>";
 
@@ -1466,11 +1474,11 @@
   // ------------------------------------------------------------------
   function renderSpecies(plan) {
     var soil = effectiveSoil();
-    var intro = (soil.isDefault ? "Texture par défaut en attendant SoilGrids : sol " : "Sol ") +
+    var intro = '<span class="haie-desk-only">' + (soil.isDefault ? "Texture par défaut en attendant SoilGrids : " : "Sol : ") +
       esc(soil.cls.fr.toLowerCase()) + ", " + { S: "léger", L: "équilibré", A: "lourd" }[soil.cls.g] +
-      (soil.ph != null ? ", pH " + phText(soil.ph) : "") + ". ";
+      (soil.ph != null ? ", pH " + phText(soil.ph) : "") + ". </span>";
     intro += "<strong>" + nf0.format(plan.counts.total) + " plants à planter</strong> (1 plant par mètre" +
-      (state.rangs === 2 ? " et par rang" : "") + "). La commande arrondie est donnée en fin de liste.";
+      (state.rangs === 2 ? " et par rang" : "") + ").";
     $("#species-intro").innerHTML = intro;
 
     $("#adapt-legend").innerHTML = '<span class="haie-adapt-title">Adaptation&nbsp;:</span>' + LEVELS.slice().reverse().map(function (l) {
@@ -1505,13 +1513,13 @@
         var lockLast = isSel && chosen <= 1;
         var full = !isSel && chosen >= plan.counts[s];
         var tags = VOC_ORDER.filter(function (v) { return sp.voc.indexOf(v) !== -1; }).map(function (v) {
-          return '<span class="haie-tag' + (state.vocations.indexOf(v) !== -1 ? " is-match" : "") + '">' + VOC_LABELS[v] + "</span>";
+          return '<span class="haie-tag' + (state.vocations.indexOf(v) !== -1 ? " is-match" : " is-extra") + '">' + VOC_LABELS[v] + "</span>";
         });
-        if (sp.persist) tags.push('<span class="haie-tag">Persistante</span>');
-        if (sp.marc) tags.push('<span class="haie-tag">Marcescente</span>');
-        if (sp.epine) tags.push('<span class="haie-tag">Épineuse</span>');
-        if (sp.frais) tags.push('<span class="haie-tag">Sol frais</span>');
-        if (sp.sec) tags.push('<span class="haie-tag is-dry">Résiste à la sécheresse</span>');
+        if (sp.persist) tags.push('<span class="haie-tag is-extra">Persistante</span>');
+        if (sp.marc) tags.push('<span class="haie-tag is-extra">Marcescente</span>');
+        if (sp.epine) tags.push('<span class="haie-tag is-extra">Épineuse</span>');
+        if (sp.frais) tags.push('<span class="haie-tag is-extra">Sol frais</span>');
+        if (sp.sec) tags.push('<span class="haie-tag is-dry is-extra">Résiste à la sécheresse</span>');
         var title = r.reasons.length ? r.reasons.join(" ; ") : "Adaptée à votre sol et à vos vocations";
         html.push('<tr class="' + (isSel ? "is-selected" : "is-unselected") + '" style="--c:' + lv.color + '" title="' + esc(lv.label + " : " + title) + '"' + (!isSel && !open ? " hidden" : "") + ">" +
           '<td class="haie-col-check"><input type="checkbox" class="form-check-input" data-species="' + sp.id + '"' +
@@ -1519,28 +1527,23 @@
             ' aria-label="Choisir ' + esc(sp.nom) + '"' +
             (lockLast ? ' title="Gardez au moins une espèce dans cette strate"' : full ? ' title="Autant d’espèces que de plants dans cette strate"' : "") + "></td>" +
           "<td><strong>" + esc(sp.nom) + '</strong> <span class="latin">' + esc(sp.latin) + "</span>" +
-            '<div class="small text-muted">' + esc(sp.note) + "</div>" +
+            '<div class="small text-muted haie-desk-only">' + esc(sp.note) + "</div>" +
             (sp.warn ? '<div class="small haie-warn">' + esc(sp.warn) + "</div>" : "") +
-            (r.level < 3 && r.reasons.length && r.reasons[0] !== sp.warn ? '<div class="small haie-adapt-why" style="color:' + (lv.text || lv.color) + '">' + esc(lv.label + " : " + r.reasons[0]) + "</div>" : "") + "</td>" +
-          '<td class="text-end">' + (isSel ? "<strong>" + row.planted + "</strong>" : "—") + "</td>" +
+            (r.level < 3 && r.reasons.length && r.reasons[0] !== sp.warn ? '<div class="small haie-adapt-why haie-desk-only" style="color:' + (lv.text || lv.color) + '">' + esc(lv.label + " : " + r.reasons[0]) + "</div>" : "") + "</td>" +
+          '<td class="text-end">' + (isSel ? "<strong>" + row.ordered + '</strong><span class="haie-mobile-only"> plants</span>' : "—") + "</td>" +
           "<td>" + tags.join("") + "</td>" +
           "</tr>");
       });
     });
     $("#species-body").innerHTML = html.join("");
 
-    // Fin de la recommandation : total et commande arrondie
+    // Fin de la recommandation : total commandé (arrondi), détaillé une seule fois dans le tableau
     var reserve = plan.ordered - plan.counts.total;
-    var detail = plan.rows.filter(function (r) { return r.ordered > 0; }).map(function (r) {
-      return "<li>" + esc(r.sp.nom) + "&nbsp;: <strong>" + r.ordered + "</strong></li>";
-    }).join("");
     $("#species-foot").innerHTML =
-      '<tr class="haie-total"><th colspan="2">Total à planter</th><th class="text-end">' + nf0.format(plan.counts.total) + "</th><th></th></tr>" +
-      '<tr class="haie-order"><td colspan="4">' +
-        "<p class=\"mb-1\"><strong>Commande arrondie&nbsp;: " + nf0.format(plan.ordered) + " plants</strong>, soit " + nf0.format(reserve) +
-        " plant" + (reserve > 1 ? "s" : "") + " de réserve. Le total est arrondi à la dizaine, avec au moins " + MIN_PER_SPECIES +
-        " plants par espèce&nbsp;; la réserve sert sur le chantier (mesures fausses, espacement décalé, plants cassés, regarnissage).</p>" +
-        '<ul class="haie-order-list">' + detail + "</ul></td></tr>";
+      '<tr class="haie-total"><th colspan="2">Total à commander</th><th class="text-end">' + nf0.format(plan.ordered) + "</th><th></th></tr>" +
+      '<tr class="haie-order"><td colspan="4">' + nf0.format(plan.counts.total) + " plants à planter + " + nf0.format(reserve) +
+        " de réserve" + '<span class="haie-desk-only"> (total arrondi à la dizaine, au moins ' + MIN_PER_SPECIES +
+        " plants par espèce&nbsp;; la réserve sert sur le chantier&nbsp;: plants cassés, regarnissage…)</span>.</td></tr>";
 
     $all("#species-body .haie-more-btn").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -1569,97 +1572,97 @@
   // ------------------------------------------------------------------
   // Rendu : schéma d'implantation
   // ------------------------------------------------------------------
+  var MOBILE = window.matchMedia ? window.matchMedia("(max-width: 575.98px)") : { matches: false };
+
   function renderScheme(plan) {
     var pattern = plan.pattern;
     var excerpt = Math.min(pattern.module, state.length);
     var shown = plan.positions.filter(function (p) { return p.x < pattern.module - 1e-9 && p.x <= excerpt + 1e-9; });
+    var two = !!pattern.rows[1];
 
-    // Description texte, rang par rang, avec les espèces exactes
-    var parts = [];
-    pattern.rows.forEach(function (row, ri) {
-      var items = shown.filter(function (p) { return p.row === ri; });
-      if (!items.length) return;
-      var byStrate = STRATES.map(function (s) {
-        var list = items.filter(function (p) { return p.strate === s; });
-        if (!list.length) return "";
-        var detail = list.map(function (p) { return esc(p.sp ? p.sp.nom : "?") + " (" + nf1.format(p.x) + " m)"; });
-        var head = list.length > 1 ? STRATE_TITLES[s] : STRATE_LABELS[s];
-        return "<li><strong>" + head + "</strong>&nbsp;: " + joinFr(detail) + "</li>";
-      }).join("");
-      var title = pattern.rows.length > 1
-        ? (ri === 0 ? "Rang 1" : "Rang 2, à 1 m du premier et décalé de 50 cm (quinconce)")
-        : "Un plant tous les mètres";
-      parts.push('<p class="mb-1"><strong>' + title + '</strong></p><ul class="haie-scheme-list">' + byStrate + "</ul>");
-    });
-    var intro = '<p class="mb-2">Sur les ' + nf0.format(Math.ceil(excerpt)) + " premiers mètres&nbsp;:</p>";
-    var outro = '<p class="mb-0">Motif à répéter.' +
-      (pattern.defOnly ? " Haie défensive&nbsp;: peu d’arbres, beaucoup d’arbustes épineux pour une haie basse et impénétrable." : "") + "</p>";
-    $("#scheme-text").innerHTML = intro + parts.join("") + outro;
+    $("#scheme-text").innerHTML = '<p class="mb-0">Motif de ' + nf0.format(Math.ceil(excerpt)) + " m à répéter sur toute la haie" +
+      (two ? ", 2 rangs à 1 m d’écart, en quinconce" : "") + "." +
+      (pattern.defOnly ? '<span class="haie-desk-only"> Haie défensive&nbsp;: peu d’arbres, beaucoup d’arbustes épineux pour une haie basse et impénétrable.</span>' : "") + "</p>";
 
-    // Dessin
-    var mod = pattern.module, px = 64, ml = 40, mr = 110;
-    var W = ml + mr + px * (mod - 1) + px / 2;
-    var labelSpace = 135;
-    var rowY = [labelSpace + 10];
-    if (pattern.rows[1]) rowY.push(rowY[0] + 46);
-    var H = rowY[rowY.length - 1] + (pattern.rows[1] ? labelSpace : 20) + 30;
-    var s = ['<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Schéma d’implantation sur ' + mod + ' mètres">'];
-    var bandTop = rowY[0] - 22, bandBot = rowY[rowY.length - 1] + 22;
-    s.push('<rect x="' + (ml - 16) + '" y="' + bandTop + '" width="' + (px * (mod - 1) + px / 2 + 32) + '" height="' + (bandBot - bandTop) + '" rx="10" fill="#efe9dc"/>');
-    pattern.rows.forEach(function (row, ri) {
-      var y = rowY[ri];
-      s.push('<line x1="' + (ml - 10) + '" x2="' + (ml + px * (mod - 1) + px / 2 + 10) + '" y1="' + y + '" y2="' + y + '" stroke="#d8cfbb" stroke-dasharray="4 4"/>');
-    });
-    shown.forEach(function (p) {
-      var x = ml + p.x * px, y = rowY[p.row];
-      var r = STRATE_RADIUS[p.strate];
-      s.push('<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="' + r + '" fill="' + STRATE_COLORS[p.strate] + '" stroke="#fff" stroke-width="2"><title>' +
-        esc((p.sp ? p.sp.nom : "") + " · " + STRATE_LABELS[p.strate] + " · " + nf1.format(p.x) + " m") + "</title></circle>");
-      var up = p.row === 0;
-      var ty = up ? y - r - 6 : y + r + 6;
-      s.push('<text class="species-label" x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + (up ? -50 : 50) + " " + x.toFixed(1) + " " + ty.toFixed(1) + ')"' +
-        ' text-anchor="start" dominant-baseline="middle">' + esc(p.sp ? p.sp.nom : "") + "</text>");
-    });
-    // Règle
-    var ry = H - 12;
-    s.push('<line x1="' + ml + '" x2="' + (ml + px * (mod - 1)) + '" y1="' + (ry - 12) + '" y2="' + (ry - 12) + '" stroke="#adb5bd"/>');
-    for (var m = 0; m < mod; m++) {
-      var x = ml + m * px;
-      s.push('<line x1="' + x + '" x2="' + x + '" y1="' + (ry - 16) + '" y2="' + (ry - 8) + '" stroke="#adb5bd"/>');
-      if (m % 2 === 0 || m === mod - 1) s.push('<text class="meter" x="' + x + '" y="' + (ry + 2) + '">' + m + " m</text>");
+    var mod = pattern.module;
+    var out = [];
+    if (MOBILE.matches) {
+      // Vertical : la haie descend, les noms sont écrits à l'horizontale de part et d'autre
+      var py = 40, mt = 26, labelW = 122, gap = 48, pad = 4;
+      var colX = two ? [pad + labelW + 16, pad + labelW + 16 + gap] : [pad + 44];
+      var W = two ? colX[1] + 16 + labelW + pad : colX[0] + 16 + labelW + 40;
+      var len = py * (mod - 1) + py / 2;
+      var H = mt + len + 26;
+      var midX = two ? (colX[0] + colX[1]) / 2 : colX[0] - 30;
+      var wrap = function (name) {
+        if (name.length <= 15 || name.indexOf(" ") === -1) return [name];
+        var best = -1, words = name.split(" ");
+        for (var i = 1; i < words.length; i++) {
+          var cut = words.slice(0, i).join(" ").length;
+          if (best < 0 || Math.abs(cut - name.length / 2) < Math.abs(best - name.length / 2)) best = cut;
+        }
+        return [name.slice(0, best), name.slice(best + 1)];
+      };
+      out.push('<svg class="is-vertical" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Schéma d’implantation sur ' + mod + ' mètres">');
+      out.push('<rect x="' + (colX[0] - 20) + '" y="' + (mt - 18) + '" width="' + (colX[colX.length - 1] - colX[0] + 40) + '" height="' + (len + 36) + '" rx="10" fill="#efe9dc"/>');
+      colX.forEach(function (x) {
+        out.push('<line x1="' + x + '" x2="' + x + '" y1="' + (mt - 10) + '" y2="' + (mt + len + 10) + '" stroke="#d8cfbb" stroke-dasharray="4 4"/>');
+      });
+      for (var mm = 0; mm < mod; mm++) {
+        if (mm % 2 === 0 || mm === mod - 1) {
+          out.push('<text class="meter" x="' + midX + '" y="' + (mt + mm * py) + '" dominant-baseline="middle">' + mm + " m</text>");
+        }
+      }
+      shown.forEach(function (p) {
+        var x = colX[p.row], y = mt + p.x * py, r = STRATE_RADIUS[p.strate];
+        out.push('<circle cx="' + x + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' + STRATE_COLORS[p.strate] + '" stroke="#fff" stroke-width="2"><title>' +
+          esc((p.sp ? p.sp.nom : "") + " · " + STRATE_LABELS[p.strate] + " · " + nf1.format(p.x) + " m") + "</title></circle>");
+        var left = two && p.row === 0;
+        var tx = left ? x - 17 : x + 17;
+        var lines = wrap(p.sp ? p.sp.nom : "");
+        out.push('<text class="species-label" x="' + tx + '" y="' + (y - (lines.length - 1) * 7).toFixed(1) + '" text-anchor="' + (left ? "end" : "start") + '" dominant-baseline="middle">' +
+          lines.map(function (t, i) { return '<tspan x="' + tx + '" dy="' + (i ? 14 : 0) + '">' + esc(t) + "</tspan>"; }).join("") + "</text>");
+      });
+      out.push("</svg>");
+    } else {
+      var px = 64, ml = 40, mr = 110;
+      var Wd = ml + mr + px * (mod - 1) + px / 2;
+      var labelSpace = 135;
+      var rowY = [labelSpace + 10];
+      if (two) rowY.push(rowY[0] + 46);
+      var Hd = rowY[rowY.length - 1] + (two ? labelSpace : 20) + 30;
+      out.push('<svg viewBox="0 0 ' + Wd + " " + Hd + '" role="img" aria-label="Schéma d’implantation sur ' + mod + ' mètres">');
+      var bandTop = rowY[0] - 22, bandBot = rowY[rowY.length - 1] + 22;
+      out.push('<rect x="' + (ml - 16) + '" y="' + bandTop + '" width="' + (px * (mod - 1) + px / 2 + 32) + '" height="' + (bandBot - bandTop) + '" rx="10" fill="#efe9dc"/>');
+      rowY.forEach(function (y) {
+        out.push('<line x1="' + (ml - 10) + '" x2="' + (ml + px * (mod - 1) + px / 2 + 10) + '" y1="' + y + '" y2="' + y + '" stroke="#d8cfbb" stroke-dasharray="4 4"/>');
+      });
+      shown.forEach(function (p) {
+        var x = ml + p.x * px, y = rowY[p.row];
+        var r = STRATE_RADIUS[p.strate];
+        out.push('<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="' + r + '" fill="' + STRATE_COLORS[p.strate] + '" stroke="#fff" stroke-width="2"><title>' +
+          esc((p.sp ? p.sp.nom : "") + " · " + STRATE_LABELS[p.strate] + " · " + nf1.format(p.x) + " m") + "</title></circle>");
+        var up = p.row === 0;
+        var ty = up ? y - r - 6 : y + r + 6;
+        out.push('<text class="species-label" x="' + x.toFixed(1) + '" y="' + ty.toFixed(1) + '" transform="rotate(' + (up ? -50 : 50) + " " + x.toFixed(1) + " " + ty.toFixed(1) + ')"' +
+          ' text-anchor="start" dominant-baseline="middle">' + esc(p.sp ? p.sp.nom : "") + "</text>");
+      });
+      var ry = Hd - 12;
+      out.push('<line x1="' + ml + '" x2="' + (ml + px * (mod - 1)) + '" y1="' + (ry - 12) + '" y2="' + (ry - 12) + '" stroke="#adb5bd"/>');
+      for (var m = 0; m < mod; m++) {
+        var x = ml + m * px;
+        out.push('<line x1="' + x + '" x2="' + x + '" y1="' + (ry - 16) + '" y2="' + (ry - 8) + '" stroke="#adb5bd"/>');
+        if (m % 2 === 0 || m === mod - 1) out.push('<text class="meter" x="' + x + '" y="' + (ry + 2) + '">' + m + " m</text>");
+      }
+      out.push("</svg>");
     }
-    s.push("</svg>");
-    $("#scheme-svg").innerHTML = s.join("");
+    $("#scheme-svg").innerHTML = out.join("");
 
     $("#scheme-legend").innerHTML = STRATES.map(function (t) {
       var r = STRATE_RADIUS[t];
       return '<span><span class="haie-dot" style="width:' + r * 1.6 + "px;height:" + r * 1.6 + "px;background:" + STRATE_COLORS[t] + '"></span>' +
-        STRATE_LABELS[t] + (t === "H" ? " (arbre, 15–25 m)" : t === "M" ? " (cépée, 6–12 m)" : " (1–5 m)") + "</span>";
-    }).join("") + '<span><span class="haie-dot" style="width:16px;height:10px;border-radius:3px;background:#efe9dc"></span>Paillage / bâche</span>';
-
-    if ($("#fullplan").open) renderFullPlan(plan);
-  }
-
-  function renderFullPlan(plan) {
-    var two = plan.pattern.rows.length > 1;
-    var byX = {};
-    plan.positions.forEach(function (p) {
-      var k = Math.floor(p.x + 1e-9);
-      if (!byX[k]) byX[k] = [null, null];
-      byX[k][p.row] = p;
-    });
-    var keys = Object.keys(byX).map(Number).sort(function (a, b) { return a - b; });
-    var cell = function (p) {
-      if (!p) return "<td></td>";
-      return '<td><span class="haie-dot" style="width:9px;height:9px;background:' + STRATE_COLORS[p.strate] + '"></span> ' + esc(p.sp ? p.sp.nom : "") + "</td>";
-    };
-    var html = ['<div class="table-responsive haie-fullplan-table"><table class="table table-sm haie-table mb-0"><thead><tr><th>Position</th><th>' +
-      (two ? "Rang 1" : "Espèce") + "</th>" + (two ? "<th>Rang 2 (+0,5 m)</th>" : "") + "</tr></thead><tbody>"];
-    keys.forEach(function (k) {
-      html.push("<tr><td>" + nf0.format(k) + " m</td>" + cell(byX[k][0]) + (two ? cell(byX[k][1]) : "") + "</tr>");
-    });
-    html.push("</tbody></table></div>");
-    $("#fullplan-body").innerHTML = html.join("");
+        STRATE_LABELS[t] + '<span class="haie-desk-only">' + (t === "H" ? " (arbre, 15–25 m)" : t === "M" ? " (cépée, 6–12 m)" : " (1–5 m)") + "</span></span>";
+    }).join("") + '<span class="haie-desk-only"><span class="haie-dot" style="width:16px;height:10px;border-radius:3px;background:#efe9dc"></span>Paillage / bâche</span>';
   }
 
   // ------------------------------------------------------------------
@@ -1703,18 +1706,18 @@
     if (state.vrfService) { tmin += vrfTotal; tmax += vrfTotal; }
     var vrfRow = '<tr class="haie-budget-service' + (state.vrfService ? "" : " is-off") + '"><td><label class="form-check mb-0">' +
       '<input type="checkbox" class="form-check-input" id="budget-vrf"' + (state.vrfService ? " checked" : "") + "> " +
-      '<span class="form-check-label">Achats, logistique, plantation et suivi (3 ans) par Vraie Forêt <span class="text-muted">(optionnel)</span></span></label></td>' +
-      '<td class="text-end">' + nf0.format(vrfQty) + " plants</td>" +
-      '<td class="text-end">' + VRF_SERVICE_PRICE.toFixed(2).replace(".", ",") + " € / plant</td>" +
-      '<td class="text-end">' + (state.vrfService ? fmtRange(vrfTotal, vrfTotal) : "—") + "</td></tr>";
+      '<span class="form-check-label">Achats, logistique, plantation et suivi (3 ans) par Vraie Forêt <span class="text-muted haie-desk-only">(optionnel)</span></span></label></td>' +
+      '<td class="text-end" data-label="Quantité">' + nf0.format(vrfQty) + " plants</td>" +
+      '<td class="text-end" data-label="Prix unitaire">' + VRF_SERVICE_PRICE.toFixed(2).replace(".", ",") + " € / plant</td>" +
+      '<td class="text-end haie-budget-sum" data-label="Total">' + (state.vrfService ? fmtRange(vrfTotal, vrfTotal) : "—") + "</td></tr>";
     $("#budget-body").innerHTML = lines.map(function (l) {
       var pr = p[l.k];
       tmin += pr[0] * l.qty;
       tmax += pr[1] * l.qty;
-      return "<tr><td>" + esc(l.label) + ' <span class="haie-verify">prix à vérifier</span></td><td class="text-end">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
-        '<td class="text-end"><input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="0" value="' + pr[0].toFixed(2) + '" aria-label="Prix mini">' +
+      return "<tr><td>" + esc(l.label) + ' <span class="haie-verify haie-desk-only">prix à vérifier</span></td><td class="text-end" data-label="Quantité">' + nf0.format(l.qty) + " " + l.unit + "</td>" +
+        '<td class="text-end" data-label="Prix unitaire"><input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="0" value="' + pr[0].toFixed(2) + '" aria-label="Prix mini">' +
         ' – <input type="number" step="0.05" min="0" class="form-control form-control-sm" data-price="' + l.k + '" data-i="1" value="' + pr[1].toFixed(2) + '" aria-label="Prix maxi"> €</td>' +
-        '<td class="text-end">' + fmtRange(pr[0] * l.qty, pr[1] * l.qty) + "</td></tr>";
+        '<td class="text-end haie-budget-sum" data-label="Total">' + fmtRange(pr[0] * l.qty, pr[1] * l.qty) + "</td></tr>";
     }).join("") + vrfRow;
     $("#budget-total").textContent = fmtRange(tmin, tmax);
 
@@ -1867,9 +1870,12 @@
     initSearch();
     initNav();
     initManualSoil();
-    $("#fullplan").addEventListener("toggle", function () {
-      if ($("#fullplan").open && lastPlan) renderFullPlan(lastPlan);
-    });
+    // Sur mobile, la correction de texture est repliée par défaut
+    if (MOBILE.matches) $("#soil-manual").open = false;
+    // Le schéma passe à la verticale sur petit écran
+    var onMq = function () { if (lastPlan && step === 5) renderScheme(lastPlan); };
+    if (MOBILE.addEventListener) MOBILE.addEventListener("change", onMq);
+    else if (MOBILE.addListener) MOBILE.addListener(onMq);
     updateDrawUi();
     restoreFromHash();
   }
